@@ -33,7 +33,7 @@ Export complet*, et importe le fichier sur la nouvelle.
 | --- | --- |
 | `backend/*.py` (Python) | `server/*.ts` (TypeScript, Node seul). Mêmes routes, mêmes fichiers dans `data/` |
 | `tests/*.py` | `tests-ts/*.test.ts` (Vitest) |
-| `docker compose up -d --build` sur :7777 | Dev : `docker compose -f docker-compose.dev.yml up -d` sur :7778 ([DEVELOPING.md](../DEVELOPING.md)) |
+| `docker compose up -d --build` sur :7777 | Dev : `docker compose -f docker-compose.dev.yml up -d` sur :24000 ([DEVELOPING.md](../DEVELOPING.md)) |
 | Mise à jour : `git pull` + compose | Nouvelle version sur `main` → GitHub Actions pose le tag et publie la Release → les applis se mettent à jour |
 
 Une branche partie de la 1.x : reprends le front (`src/`) tel quel, porte le Python dans `server/` sur

@@ -1,5 +1,5 @@
 /**
- * Serveur homedash seul, en HTTP : le dev (Docker, :7778) s'en sert.
+ * Serveur homedash seul, en HTTP : le dev (Docker, :24000) s'en sert.
  * L'appli de bureau, elle, lance `host.ts` dans un utilityProcess.
  */
 

@@ -2,7 +2,7 @@
 
 Une appli Electron qui embarque tout : le front React compilé et le serveur TypeScript (Node seul,
 aucune dépendance), lancé dans un utilityProcess. La page garde l'adresse http://localhost:7777, servie
-par l'appli sans ouvrir de port. En dev, le même serveur tourne en HTTP dans Docker (:7778).
+par l'appli sans ouvrir de port. En dev, le même serveur tourne en HTTP dans Docker (:24000).
 
 ```
 server/                   TypeScript « effaçable » : lancé tel quel en dev, compilé par tsc (dist-server/)
@@ -66,7 +66,7 @@ desktop/                  l'appli (Electron)
                           windows.yml : mise à jour Windows testée sur un vrai Windows (pull requests qui y touchent)
 tests-ts/                 Vitest (gitread comparé à git, verdicts Local, Basecamp lecture seule, API…)
 scripts/                  parity.mjs (compare deux serveurs), perf-report.mjs
-docker-compose.dev.yml    le dev : Vite + serveur en --watch, homedash-dev.localhost:7778
+docker-compose.dev.yml    le dev : Vite + serveur en --watch, homedash-dev.localhost:24000
 CLAUDE.md                 règles du code et fonctionnalités principales (fait foi, pour humains et IA)
 AGENTS.md, .cursor/rules/ les mêmes règles pour Cursor et les autres IA (renvoient à CLAUDE.md)
 CHANGELOG.md              une entrée par version (un tag = une Release) ; la première = version installée

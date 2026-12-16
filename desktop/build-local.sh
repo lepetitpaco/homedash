@@ -9,7 +9,7 @@
 #   ARCH=x64 sh desktop/build-local.sh   → pour un Mac Intel
 #   sh desktop/build-local.sh --dev --install
 #        → « homedash dev » : éclair orange, toujours ouverte sur le Docker de dev
-#          (http://localhost:7778), avec son propre profil
+#          (http://localhost:24000), avec son propre profil
 #
 # Une appli construite sur la machine n'est pas bloquée par macOS : seuls les
 # fichiers téléchargés le sont.
@@ -35,7 +35,7 @@ docker run --rm -v "$PWD":/app -w /app node:24-alpine sh -c "
   if [ -n '$DEV' ]; then
     node scripts/icon-dev.mjs public/icon-512.png desktop/build/icon-dev.png >/dev/null &&
     cp desktop/build/icon-dev.png desktop/app/icon.png &&
-    printf '{ \"devUrl\": \"http://localhost:7778\", \"repoDir\": \"$PWD\" }\n' > desktop/app/dev.json
+    printf '{ \"devUrl\": \"http://localhost:24000\", \"repoDir\": \"$PWD\" }\n' > desktop/app/dev.json
   fi &&
   cd desktop && npx -y @electron/packager@18 app '$NAME' --platform=darwin --arch=$ARCH \
     --electron-version=$ELECTRON --app-version=$VERSION --out=dist.noindex --overwrite \
