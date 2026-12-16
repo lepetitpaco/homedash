@@ -150,7 +150,7 @@ jour vient de la 1.x : traduis-la vers la 2.0 au lieu de la recréer.
 | --- | --- |
 | `backend/<x>.py` | `server/<x>.ts` (mêmes routes, mêmes fichiers dans `data/`) |
 | `tests/test_<x>.py` | `tests-ts/<x>.test.ts` (Vitest) |
-| `docker compose up` sur :7777 | dev : `docker-compose.dev.yml` sur :7778 ; utilisateurs : l'appli |
+| `docker compose up` sur :7777 | dev : `docker-compose.dev.yml` sur :24000 ; utilisateurs : l'appli |
 | `git pull` pour mettre à jour | tag `vX.Y.Z` → Release → mise à jour dans l'appli |
 
 Exemple de portage : Trello (PR #65), du Python vers `server/trello.ts` sur le modèle de `server/basecamp.ts`.
@@ -163,7 +163,7 @@ l'appli : [docs/MIGRATION-2.0.md](docs/MIGRATION-2.0.md).
 Node n'est pas requis sur l'hôte, tout passe par Docker :
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d                            # dev : homedash-dev.localhost:7778, à chaud
+docker compose -f docker-compose.dev.yml up -d                            # dev : homedash-dev.localhost:24000, à chaud
 docker run --rm -v "$PWD":/app -w /app node:24-alpine sh -c "apk add -q git; npm run typecheck && npm test"
 sh desktop/build-local.sh [--install]                                     # l'appli, construite sur ce Mac
 node scripts/parity.mjs <ancien> <nouveau>                                # compare deux serveurs (GET seulement)

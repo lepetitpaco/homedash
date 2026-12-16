@@ -4,7 +4,7 @@
  * Elle embarque tout : le front et le serveur (server.js, dans un
  * utilityProcess). La page garde son adresse http://localhost:7777, servie par
  * l'appli elle-même, sans aucun port ouvert. Mode dev : HOMEDASH_URL (par
- * exemple http://localhost:7778, le Docker de dev) charge une autre adresse et
+ * exemple http://localhost:24000, le Docker de dev) charge une autre adresse et
  * le serveur embarqué ne démarre pas.
  *
  * Ce qu'elle apporte à la page : des <webview> pour les onglets perso. Une page
