@@ -329,7 +329,7 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
     `webRequest` et sans CORS (un site lisait alors n'importe quel service local). Les fichiers de Mes sites vont
     dans `persist:homedash-files`, sans extension : ils s'affichent, mais aucun script n'en lit d'autres
     (`isFileView` ; ni `fetch`, ni image ou feuille de style chargée depuis une page locale : `protocol.handle` n'a ni
-    `Origin` ni CORS, une image se lisait au pixel), et les adresses `http://` extérieures n'y chargent pas (une page locale qui en dépend l'affiche
+    `Origin` ni CORS, une image se lisait au pixel ; un son ou une vidéo seulement pour son propre lecteur, WebAudio le lisait), et les adresses `http://` extérieures n'y chargent pas (une page locale qui en dépend l'affiche
     sans). Ne jamais charger d'extension dans cette session ni dans celle de la page.
   - Les fenêtres d'extension : la partie `webNavigation` de la bibliothèque y faisait planter le rendu à la fin du
     chargement (fenêtre figée) : `keepWindowsAlive` la retire. La première navigation d'une session dont les

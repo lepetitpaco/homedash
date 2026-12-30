@@ -653,7 +653,7 @@ function setupFilesSession() {
   const s = session.fromPartition(FILES_PARTITION)
   if (!DEV) server.serve(s, true)
   // Une page HTML locale affiche, elle ne lit pas : de homedash, ses scripts n'obtiennent rien.
-  s.webRequest.onBeforeRequest((details, done) => done({ cancel: isServer(details.url) && !isFileView(details, HOME) }))
+  s.webRequest.onBeforeRequest((details, done) => done({ cancel: isServer(details.url) && !isFileView({ ...details, frame: details.frame?.url }, HOME) }))
   const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
   s.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)))
   s.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))

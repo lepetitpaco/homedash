@@ -112,8 +112,10 @@ const MEDIA_FILE = /\.(mp4|webm|mov|mp3|wav|ogg|m4a)$/i
  * Chromium n'y applique pas le CORS (une image `crossorigin` se lisait au pixel) : seuls passent une navigation (son
  * `Accept` demande du HTML, ce qu'une balise ne peut pas imiter) et le lecteur d'une vidéo ou d'un son.
  */
-function isFileView({ url, method, resourceType, accept }, home) {
+function isFileView({ url, method, resourceType, accept, frame }, home) {
   if (method !== 'GET' || !isFileUrl(url, home)) return false
+  // Un son ou une vidéo ne va qu'à son propre lecteur : depuis une autre page, WebAudio le lirait.
+  if (resourceType === 'media') return URL.canParse(frame) && new URL(frame).href === new URL(url).href
   if (resourceType !== undefined) return SHOWS_FILE.has(resourceType)
   if (String(accept).includes('text/html')) return true
   return accept === '*/*' && MEDIA_FILE.test(new URL(url).searchParams.get('path') || '')

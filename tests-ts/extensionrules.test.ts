@@ -71,7 +71,10 @@ describe('serveur de homedash', () => {
   it('laisse un fichier s’afficher, pas un script le lire', () => {
     const home = 'http://localhost:7777'
     const see = (o: object, file = '~/a.png') => r.isFileView({ url: `${home}/api/file?path=${file}`, method: 'GET', ...o }, home)
-    for (const resourceType of ['mainFrame', 'subFrame', 'media', 'object']) expect(see({ resourceType })).toBe(true)
+    for (const resourceType of ['mainFrame', 'subFrame', 'object']) expect(see({ resourceType })).toBe(true)
+    // Un son ou une vidéo : seulement pour son propre lecteur.
+    expect(see({ resourceType: 'media', frame: `${home}/api/file?path=~/a.mp3` }, '~/a.mp3')).toBe(true)
+    for (const frame of [`${home}/api/file?path=~/x.html`, undefined]) expect(see({ resourceType: 'media', frame }, '~/a.mp3')).toBe(false)
     for (const resourceType of ['xhr', 'script', 'image', 'stylesheet', 'ping']) expect(see({ resourceType })).toBe(false)
     // Sans type (protocol.handle) : une navigation, ou le lecteur d'une vidéo.
     expect(see({ accept: 'text/html,application/xhtml+xml,*/*;q=0.8' })).toBe(true)
