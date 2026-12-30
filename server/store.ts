@@ -173,7 +173,7 @@ export function backupConfig(): void {
 }
 
 /** JSON aux clés triées : deux configs égales ont la même forme, quel que soit l'ordre des clés. */
-function canonical(v: unknown): string {
+export function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
   if (v && typeof v === 'object')
     return `{${Object.keys(v as Obj)

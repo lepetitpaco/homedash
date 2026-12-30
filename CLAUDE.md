@@ -215,6 +215,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 ## Pièges connus
 
 **GitHub**
+- Connexions des sites (`desktop/session-keep.js`, #201) : l'API d'Electron ne dit pas qu'un cookie est **cloisonné**
+  (CHIPS). Un cookie de session cloisonné reposé avec une date redevient un cookie commun. Toujours passer `sameSite`
+  à `cookies.set` (`unspecified` compris), sinon Electron en choisit un autre.
 - Une instance `GitHubAccount` **par compte** (`accounts.configure`) : pas d'état partagé entre
   comptes. `localgit` importe `accounts` sous le nom `github` (même API, agrégée).
 - Repos écrits `propriétaire/repo` ; `configure()` les ramène au nom court (clé partout) et garde le

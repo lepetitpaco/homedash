@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import {
   createBackup,
   deleteBackup,
   listBackups,
   restoreBackup,
-  restoreFile,
   type BackupEntry,
 } from '../lib/admin'
 import { confirmDialog } from './ConfirmHost'
@@ -40,7 +39,6 @@ export default function SetBackups() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   // Cochées pour « supprimer la sélection » (noms de fichier).
   const [picked, setPicked] = useState<string[]>([])
-  const fileRef = useRef<HTMLInputElement>(null)
   // On restaure presque toujours une des dernières : les 5 plus récentes, le reste sur demande
   // (avec la sélection pour faire le ménage).
   const [all, setAll] = useState(false)
@@ -103,23 +101,6 @@ export default function SetBackups() {
     }).then((ok) => ok && run(restoreBackup(name), 'restauré — rechargement…', true))
   }
 
-  const fromFile = (file: File) => {
-    file
-      .text()
-      .then((text) => {
-        const data: unknown = JSON.parse(text)
-        void confirmDialog({
-          title: `Restaurer « ${file.name} » ?`,
-          body: [
-            'Liens, infos, réglages, notes et compteurs sont remplacés par ceux du fichier.',
-            "L'état actuel est sauvegardé juste avant : rien n'est perdu.",
-          ],
-          confirmLabel: 'Restaurer',
-        }).then((ok) => ok && run(restoreFile(data), 'restauré — rechargement…', true))
-      })
-      .catch(() => setMsg({ ok: false, text: "Ce fichier n'est pas une sauvegarde homedash." }))
-  }
-
   return (
     <>
       <div className="set-add">
@@ -129,20 +110,6 @@ export default function SetBackups() {
         <a className="set-button" href="api/backup" download>
           ⬇ Télécharger
         </a>
-        <button onClick={() => fileRef.current?.click()} disabled={busy}>
-          ⬆ Restaurer un fichier…
-        </button>
-        <input
-          ref={fileRef}
-          type="file"
-          accept="application/json,.json"
-          hidden
-          onChange={(e) => {
-            const f = e.target.files?.[0]
-            if (f) fromFile(f)
-            e.target.value = ''
-          }}
-        />
       </div>
       {msg ? <p className={`set-hint ${msg.ok ? 'set-ok' : 'set-bad'}`}>{msg.ok ? '✓' : '✗'} {msg.text}</p> : null}
 
@@ -163,24 +130,24 @@ export default function SetBackups() {
               }}
               onChange={() => setPicked(picked.length === items.length ? [] : items.map((b) => b.name))}
             />
-            tout
+            Tout
           </label>
           <button
             className="set-inline-btn"
             onClick={() => setPicked(items.filter((b) => b.reason.startsWith('auto')).map((b) => b.name))}
           >
-            les automatiques
+            Les automatiques
           </button>
           <button
             className="set-inline-btn"
             onClick={() => setPicked(items.filter((b) => Date.now() / 1000 - b.created > 7 * 86400).map((b) => b.name))}
           >
-            plus de 7 jours
+            Plus de 7 jours
           </button>
           <span className="set-spacer" />
           {picked.length ? (
             <button className="set-del-many" onClick={removePicked} disabled={busy}>
-              ✕ supprimer la sélection ({picked.length} ·{' '}
+              ✕ Supprimer la sélection ({picked.length} ·{' '}
               {(items.filter((b) => picked.includes(b.name)).reduce((n, b) => n + b.size, 0) / 1024).toFixed(0)} ko)
             </button>
           ) : (
@@ -240,12 +207,9 @@ export default function SetBackups() {
       )}
       <p className="set-hint">
         Contient liens, infos, réglages, notes et compteurs — pas le jeton GitHub ni le journal.
-        Automatique une fois par jour et avant chaque mise à jour, {30} conservées.
+        Automatique au plus une fois par jour, seulement si quelque chose a changé, et avant chaque mise à jour ; {30} conservées. Les compteurs d’ouverture et les dernières pages des vues Flux ne déclenchent pas à eux seuls une sauvegarde : une restauration peut les ramener un peu en arrière.
       </p>
-      <details className="set-more">
-        <summary>🔐 Autre machine : export complet</summary>
-        <SetFullExport />
-      </details>
+      <SetFullExport />
     </>
   )
 }
