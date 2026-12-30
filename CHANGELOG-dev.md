@@ -11,3 +11,5 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
   chiffres de CPU d'avant ne sont pas comparables.
 - Contrôle de mise à jour : un GitHub injoignable au réveil est réessayé (10 s, 30 s, 1 min 30) avant d'être
   signalé.
+- Electron 44.13.4 ; mises à jour mineures et correctives des dépendances. Electron 45 attendra : il change la façon
+  dont les sites en arrière-plan sont vus (voir #202).

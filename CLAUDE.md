@@ -296,6 +296,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   `permissions` ni `contextMenus`. Popup ou page d'options : ⚙ dans Réglages, `openExtSettings()` (fenêtre sans Node,
   session commune `PARTITION`, navigation bornée à l'extension, mot `extension-settings`). Jamais
   `enablePreferredSizeMode` : sous Electron 44 la fenêtre ne chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante).
+- **Electron 45 : pas sans décision** (#202, essayé avec 45.0.0 et 45.8.3 sous xvfb) : une webview garée hors écran
+  (`.is-parked`) devient `visibilityState: 'hidden'` (minuteries à 1/s, plus de rAF) même fenêtre ouverte ; sous 44.13.4
+  elle reste `visible`. Avant de monter : vérifier compteurs, notifications et médias des sites garés.
 - Icônes de Mes sites : `SiteIcon` (recadrage canvas) via `/api/favicon?host=` ; le serveur ne
   contacte que le service de favicons, ou le site lui-même s'il est un onglet de la config. Jamais une
   adresse venue de la page.
