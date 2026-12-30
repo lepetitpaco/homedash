@@ -73,6 +73,30 @@ describe('aperçu', () => {
   })
 })
 
+describe('jetons GitHub et sous-domaines', () => {
+  it('un jeton connecté ici et absent du fichier est signalé, une seule fois', () => {
+    const payload = sealed()
+    payload.secrets = {}
+    const sum = fullexport.summary(payload)
+    expect(sum.github_lost).toEqual(['Perso'])
+    expect(sum.github_missing).toEqual(['Boulot'])
+    expect(JSON.stringify(previewSections(sum as never, true))).toContain('GitHub : connecté ici, absent du fichier : Perso')
+  })
+  it('l’ancien jeton unique compte pour le premier compte', () => {
+    const payload = sealed()
+    payload.secrets = { github_token: 'ancien' }
+    expect(fullexport.summary(payload)).toMatchObject({ github_tokens: 1, github_lost: [], github_missing: ['Boulot'] })
+  })
+  it('sous-domaines : un Discord bêta reste à reconnecter, un site *.localhost ne compte pas', () => {
+    const payload = sealed()
+    ;(payload.files.config as any).tabs = [
+      { id: 'a', label: 'Canary', url: 'https://canary.discord.com' },
+      { id: 'b', label: 'Local', url: 'http://outil.localhost:3000' },
+    ]
+    expect(fullexport.summary(payload).sites_without).toEqual(['Canary'])
+  })
+})
+
 describe('anciens fichiers', () => {
   const OLD_CONFIG = { groups: [{ name: 'Vieux', links: [{ name: 'B', url: 'https://b.test' }] }] }
   it('une sauvegarde sans notes ni compteurs ni date se restaure', () => {

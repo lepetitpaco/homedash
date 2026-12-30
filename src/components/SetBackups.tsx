@@ -207,7 +207,7 @@ export default function SetBackups() {
       )}
       <p className="set-hint">
         Contient liens, infos, réglages, notes et compteurs — pas le jeton GitHub ni le journal.
-        Automatique au plus une fois par jour, seulement si quelque chose a changé, et avant chaque mise à jour ; {30} conservées.
+        Automatique au plus une fois par jour, seulement si quelque chose a changé, et avant chaque mise à jour ; {30} conservées. Les compteurs d’ouverture et les dernières pages des vues Flux ne déclenchent pas à eux seuls une sauvegarde : une restauration peut les ramener un peu en arrière.
       </p>
       <SetFullExport />
     </>

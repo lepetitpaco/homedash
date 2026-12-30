@@ -1,7 +1,7 @@
 /**
  * Export complet (#61) : tout homedash dans un fichier `.homedash` chiffré, pour
  * passer d'une machine à l'autre (Mac ↔ PC). Contrairement à l'export simple
- * (backup.ts), il emporte les jetons (GitHub, Basecamp) et les connexions des
+ * (backup.ts), il emporte les jetons (GitHub, Basecamp, Trello) et les connexions des
  * sites (cookies des onglets, fournis par l'appli) : il n'existe donc que
  * chiffré, avec un mot de passe choisi à l'export.
  *
@@ -109,7 +109,10 @@ export function open(file: unknown, password: unknown): Payload {
 }
 
 /** Sites qui gardent leur connexion hors des cookies (stockage du navigateur) : l'export ne l'emporte pas. */
-const STORAGE_LOGIN = new Set(['discord.com', 'web.whatsapp.com', 'web.telegram.org'])
+const STORAGE_LOGIN = ['discord.com', 'web.whatsapp.com', 'web.telegram.org']
+
+/** `host` est-il `domain` ou un de ses sous-domaines ? */
+const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`)
 
 /** La session d'un onglet (même règle que `partitionOf`, src/lib/desktop.ts, que le serveur n'importe pas). */
 function partitionOf(session: unknown): string {
@@ -142,23 +145,33 @@ function siteConnections(cfg: Obj, cookies: Payload['cookies']): { connected: st
     } catch {
       /* adresse relative (fichier du disque) : rien à connecter */
     }
-    if (!host || host === 'localhost' || host === '127.0.0.1') continue
+    if (!host || host === '127.0.0.1' || under(host, 'localhost')) continue
     const jar = cookies[partitionOf(sessions.has(tab.session) ? tab.session : '')] || []
-    const has = !STORAGE_LOGIN.has(host) && jar.some((c) => sameSite(String(c.domain || ''), host))
+    const has = !STORAGE_LOGIN.some((s) => under(host, s)) && jar.some((c) => sameSite(String(c.domain || ''), host))
     ;(has ? connected : without).push(String(tab.label || host))
   }
   return { connected, without }
 }
 
+/**
+ * Comptes GitHub qui ont un jeton. L'ancien jeton unique (`github_token`) compte : il rejoint le premier compte
+ * (même règle que `accounts.migrateSecrets`).
+ */
+function tokenIds(secrets: Obj | undefined, cfg: Obj): string[] {
+  const saved = secrets?.github_tokens
+  const ids = saved && typeof saved === 'object' ? Object.keys(saved).filter((id) => saved[id]) : []
+  const first = String(cfg.github_accounts?.[0]?.id || 'main')
+  return secrets?.github_token && !ids.includes(first) ? [...ids, first] : ids
+}
+
 /** Ce qu'on voit d'un jeu de données (fichier ou machine actuelle), sans aucun secret. */
 function counts(files: Partial<Payload['files']> | undefined, secrets: Obj | undefined): Obj {
   const cfg = (files?.config || {}) as Obj
-  const gh = secrets?.github_tokens
   return {
     links: (cfg.groups || []).reduce((n: number, g: Obj) => n + (g.links || []).length, 0),
     tabs: (cfg.tabs || []).length,
     notes: Array.isArray(files?.notes) ? (files.notes as unknown[]).length : 0,
-    github_tokens: gh && typeof gh === 'object' ? Object.keys(gh).length : 0,
+    github_tokens: tokenIds(secrets, cfg).length,
     basecamp: !!secrets?.basecamp?.access_token,
     trello: !!(secrets?.trello?.api_key && secrets.trello.token),
   }
@@ -167,12 +180,22 @@ function counts(files: Partial<Payload['files']> | undefined, secrets: Obj | und
 /** Comptes GitHub utilisés par la config (GitHub actif) qui n'auront pas de jeton (nom affiché). */
 function missingTokens(cfg: Obj, secrets: Obj | undefined): string[] {
   if (!store.featureOn(cfg, 'github')) return []
-  const tokens = secrets?.github_tokens || {}
+  const tokens = tokenIds(secrets, cfg)
   // Le compte vide posé par défaut n'est pas « à reconnecter » : il faut un utilisateur ou un dépôt suivi.
   const used = (a: Obj) => !!a?.me || [a?.repos, a?.users, a?.branch_repos].some((l) => Array.isArray(l) && l.length > 0)
   return (Array.isArray(cfg.github_accounts) ? cfg.github_accounts : [])
-    .filter((a: Obj) => used(a) && !tokens[a.id])
+    .filter((a: Obj) => used(a) && !tokens.includes(a.id))
     .map((a: Obj) => String(a.label || a.id))
+}
+
+/** Comptes connectés ici dont le fichier n'a pas le jeton : l'import les déconnecte. */
+function lostTokens(payload: Payload): string[] {
+  const here = (backup.bundle().files.config || {}) as Obj
+  const kept = tokenIds(payload.secrets, (payload.files?.config || {}) as Obj)
+  const accounts: Obj[] = Array.isArray(here.github_accounts) ? here.github_accounts : []
+  return tokenIds(readJson<Obj>(store.SECRETS, {}), here)
+    .filter((id) => !kept.includes(id))
+    .map((id) => String(accounts.find((a) => a?.id === id)?.label || id))
 }
 
 /** L'état de cette machine : ce qu'un import va remplacer. */
@@ -184,6 +207,7 @@ function current(): Obj {
 export function summary(p: Payload): Obj {
   const cfg = (p.files?.config || {}) as Obj
   const sites = siteConnections(cfg, p.cookies || {})
+  const lost = lostTokens(p)
   return {
     kind: 'full',
     created: p.created,
@@ -191,7 +215,8 @@ export function summary(p: Payload): Obj {
     title: cfg.title || 'homedash',
     ...counts(p.files, p.secrets),
     github_accounts: (cfg.github_accounts || []).length,
-    github_missing: missingTokens(cfg, p.secrets),
+    github_missing: missingTokens(cfg, p.secrets).filter((name) => !lost.includes(name)),
+    github_lost: lost,
     cookies: Object.values(p.cookies || {}).reduce((n, list) => n + list.length, 0),
     cookie_sites: sites.connected.length,
     sites_without: sites.without,

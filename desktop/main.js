@@ -20,7 +20,7 @@ const path = require('node:path')
 const server = require('./server')
 const { afterStart, runUpdate } = require('./updater')
 const adapters = require('./site-adapters')
-const { cookieDetails, keepSessions } = require('./session-keep')
+const { cookieDetails, keeper } = require('./session-keep')
 
 // Profil à part (tests, seconde instance) : HOMEDASH_PROFILE=/un/dossier. Sans
 // lui, ~/Library/Application Support/homedash (Mac), %APPDATA%\homedash (Windows).
@@ -456,6 +456,8 @@ function createWindow() {
   )
   win.on('resize', remember)
   win.on('move', remember)
+  win.on('hide', () => void keepTabSessions())
+  win.on('minimize', () => void keepTabSessions())
   // Windows : fermeture de session ou extinction, sans `before-quit`.
   win.on('session-end', () => void keepTabSessions())
 
@@ -1031,7 +1033,7 @@ async function firstRun() {
         (found
           ? `Une installation Docker de homedash a été trouvée :\n${found}\n\nReprendre ses données (liens, notes, comptes, jetons, sauvegardes) ? Elles sont copiées : l'original n'est pas touché.`
           : "Tu avais homedash avec Docker ? Choisis son dossier « data » pour reprendre tes données (copiées, l'original n'est pas touché).") +
-        '\n\nDepuis une autre machine : commence à zéro, puis Réglages → Sauvegardes → importer un export complet.',
+        '\n\nDepuis une autre machine : commence à zéro, puis Réglages → Sauvegardes → Importer un fichier….',
       buttons: found ? ['Reprendre ces données', 'Choisir un autre dossier…', 'Commencer à zéro'] : ['Choisir le dossier data…', 'Commencer à zéro'],
       defaultId: 0,
       cancelId: found ? 2 : 1,
@@ -1570,7 +1572,9 @@ async function unloadGuests(ms = 1500) {
 }
 
 /** Sites ouverts depuis le lancement : leurs connexions gardées pour la prochaine fois (session-keep.js). */
-const keepTabSessions = () => keepSessions([...ready].map((p) => session.fromPartition(p)))
+const keepTabSessions = keeper(() => [...ready].map((p) => session.fromPartition(p)))
+/** Aussi en route : un plantage ou une extinction ne passent pas par la fermeture. */
+const KEEP_EVERY = 5 * 60 * 1000
 
 /** Recharger homedash (⌘R, après une mise à jour) : les sites fermés proprement d'abord. */
 async function reloadHome() {
@@ -1648,6 +1652,7 @@ if (!app.requestSingleInstanceLock()) {
       })
     }
     setupTabsSession(PARTITION)
+    setInterval(() => void keepTabSessions(), KEEP_EVERY)
     setupMenu()
     // Une branche changée dans le terminal : le menu suit au retour sur l'appli.
     if (REPO_DIR) app.on('browser-window-focus', () => setupMenu())

@@ -3,7 +3,10 @@
  *
  * Un cookie « de session » (sans date) ne vit qu'en mémoire : quitter ou mettre l'appli à jour le perdait, donc la
  * connexion du site avec. Avant de quitter, il reçoit une date : il est alors écrit avec les autres, dans le même
- * stockage. Puis le stockage des sites (localStorage) et les cookies sont écrits sur disque.
+ * stockage. Le stockage des sites (localStorage) et les cookies sont écrits sur disque.
+ *
+ * Pas seulement en quittant : un plantage ou une extinction de Windows ne préviennent pas. Le même passage a lieu
+ * toutes les 5 minutes et quand la fenêtre se cache (`keeper`).
  */
 
 /** Durée donnée à un cookie de session : le site garde le dernier mot (il peut expirer ou retirer la connexion). */
@@ -22,12 +25,15 @@ function cookieDetails(c) {
     secure: !!c.secure,
     httpOnly: !!c.httpOnly,
     ...(c.expirationDate ? { expirationDate: c.expirationDate } : {}),
-    ...(c.sameSite && c.sameSite !== 'unspecified' ? { sameSite: c.sameSite } : {}),
+    // Toujours dit, `unspecified` compris : omis, Electron en choisirait un autre.
+    sameSite: c.sameSite || 'unspecified',
   }
 }
 
 /** Une session : cookies de session datés, puis tout écrit sur disque. Un cookie refusé n'arrête pas les autres. */
 async function keepSession(s, now = Date.now()) {
+  // En premier : synchrone, il passe même si la suite n'a pas le temps.
+  s.flushStorageData()
   const expirationDate = Math.floor(now / 1000) + KEEP_DAYS * 86400
   for (const c of await s.cookies.get({})) {
     if (!c.session) continue
@@ -37,7 +43,6 @@ async function keepSession(s, now = Date.now()) {
       /* cookie que Chromium refuse de reposer : il reste tel quel */
     }
   }
-  s.flushStorageData()
   await s.cookies.flushStore()
 }
 
@@ -51,4 +56,21 @@ async function keepSessions(sessions, ms = 3000) {
   clearTimeout(timer)
 }
 
-module.exports = { KEEP_DAYS, cookieDetails, keepSession, keepSessions }
+/**
+ * Le passage à faire à la demande (minuterie, fenêtre cachée, fermeture) : jamais deux à la fois. Demandé pendant
+ * qu'un autre tourne, un seul de plus suit, partagé par tous ceux qui attendent.
+ */
+function keeper(sessions, ms) {
+  let current = null
+  let next = null
+  const run = () => {
+    if (!current) return (current = keepSessions(sessions(), ms).finally(() => (current = null)))
+    return (next ||= current.then(() => {
+      next = null
+      return run()
+    }))
+  }
+  return run
+}
+
+module.exports = { KEEP_DAYS, cookieDetails, keepSession, keepSessions, keeper }

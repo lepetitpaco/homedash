@@ -51,8 +51,14 @@ export default function SetFullExport() {
       a.href = URL.createObjectURL(blob)
       a.download = `homedash-${new Date().toISOString().slice(0, 10)}.homedash`
       a.click()
-      URL.revokeObjectURL(a.href)
-      setMsg({ ok: true, text: 'export complet téléchargé : garde le mot de passe, il ne se retrouve pas' })
+      // Pas tout de suite : le téléchargement lit encore l'adresse.
+      window.setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+      setMsg({
+        ok: true,
+        text: hasCookies
+          ? 'export complet téléchargé : garde le mot de passe, il ne se retrouve pas'
+          : "export complet téléchargé, sans les connexions des sites (seule l'appli de bureau les a) : garde le mot de passe, il ne se retrouve pas",
+      })
       setPass('')
     } catch (e) {
       setMsg({ ok: false, text: shown('export complet', e) })
@@ -77,28 +83,40 @@ export default function SetFullExport() {
   const choose = async (f: File) => {
     forget()
     setMsg(null)
-    const text = await f.text()
-    const kind = fileKind(text)
-    if (!kind) return setMsg({ ok: false, text: "Ce fichier n'est ni une sauvegarde ni un export homedash." })
-    const picked: Picked = { name: f.name, text, kind }
-    setFile(picked)
-    if (kind === 'simple') void preview(picked)
+    setBusy(true)
+    try {
+      const text = await f.text().catch(() => {
+        throw new Error('Ce fichier ne se lit pas : vérifie qu’il est toujours là, puis réessaie.')
+      })
+      const kind = fileKind(text)
+      if (!kind) return setMsg({ ok: false, text: "Ce fichier n'est ni une sauvegarde ni un export homedash." })
+      const picked: Picked = { name: f.name, text, kind }
+      setFile(picked)
+      if (kind === 'simple') await preview(picked)
+    } catch (e) {
+      setMsg({ ok: false, text: shown('import', e) })
+    } finally {
+      setBusy(false)
+    }
   }
 
   const doImport = async () => {
     if (!file || !summary) return
     const full = file.kind === 'full'
     const ok = await confirmDialog({
-      title: full ? 'Importer cet export complet ?' : `Restaurer « ${file.name} » ?`,
+      title: full ? 'Importer cet export complet ?' : `Importer « ${file.name} » ?`,
       body: [
         full
           ? 'Liens, infos, réglages, notes, compteurs et comptes connectés (GitHub, Basecamp, Trello) sont remplacés par ceux du fichier.'
           : 'Liens, infos, réglages, notes et compteurs sont remplacés par ceux du fichier.',
         full
-          ? "L'état actuel est sauvegardé juste avant (Sauvegardes), et les jetons actuels sont gardés à part : tu peux revenir en arrière."
+          ? 'Réglages et notes actuels sont sauvegardés juste avant (Sauvegardes) et les jetons actuels gardés à part.'
           : "L'état actuel est sauvegardé juste avant : rien n'est perdu.",
+        ...(full && hasCookies && summary.cookies
+          ? ["Les connexions des sites contenues dans le fichier remplacent celles d'ici, sans retour possible."]
+          : []),
       ],
-      confirmLabel: full ? 'Importer' : 'Restaurer',
+      confirmLabel: 'Importer',
     })
     if (!ok) return
     setBusy(true)
@@ -186,7 +204,7 @@ export default function SetFullExport() {
                 value={inPass}
                 onChange={(e) => setInPass(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && inPass) void preview(file, inPass)
+                  if (e.key === 'Enter' && inPass && !busy) void preview(file, inPass)
                 }}
                 autoComplete="off"
                 data-1p-ignore

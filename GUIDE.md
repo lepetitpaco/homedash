@@ -471,6 +471,8 @@ quelque chose a changé, et avant chaque mise à jour.
 - **Ce qui ne se transporte pas** : les sites qui gardent leur connexion ailleurs que dans les cookies
   (Discord, WhatsApp, Telegram…) : reconnecte-les sur la nouvelle machine. Certains autres (Google,
   Microsoft…) peuvent aussi redemander la connexion.
+- **Sans retour** : les connexions des sites contenues dans le fichier remplacent celles de la machine ;
+  elles ne sont pas sauvegardées avant.
 - **Juste tes réglages** : *Télécharger*, puis *Importer un fichier…*. Ce fichier-là ne contient pas les
   jetons : recolle-les ensuite.
 

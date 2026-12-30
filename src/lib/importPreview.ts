@@ -11,6 +11,8 @@ export type ImportSummary = Counts & {
   github_accounts: number
   /** Comptes GitHub du fichier qui resteront sans jeton. */
   github_missing: string[]
+  /** Comptes connectés ici dont le fichier n'a pas le jeton (export complet). */
+  github_lost?: string[]
   /** État actuel de cette machine. */
   current: Counts
   cookies?: number
@@ -41,6 +43,7 @@ export function previewSections(s: ImportSummary, desktop: boolean): PreviewSect
   } else {
     if (services(s).length) kept.push(`Connexions : ${services(s).join(', ')}`)
     if (services(s.current).length) replaced.push(`Tes connexions actuelles : ${services(s.current).join(', ')} (une copie est gardée à part)`)
+    if (s.github_lost?.length) reconnect.push(`GitHub : connecté ici, absent du fichier : ${s.github_lost.join(', ')}`)
     if (s.current.basecamp && !s.basecamp) reconnect.push('Basecamp : connecté ici, absent du fichier')
     if (s.current.trello && !s.trello) reconnect.push('Trello : connecté ici, absent du fichier')
     if (!desktop) {
@@ -48,7 +51,7 @@ export function previewSections(s: ImportSummary, desktop: boolean): PreviewSect
     } else {
       if (s.cookies) {
         kept.push(`Cookies de ${n(s.cookie_sites ?? 0, 'site')} de la barre`)
-        replaced.push('Les connexions de ces sites sur cette machine')
+        replaced.push('Les connexions de ces sites sur cette machine, sans retour possible')
       }
       if (s.sites_without?.length) reconnect.push(`Sites sans connexion dans le fichier : ${s.sites_without.join(', ')}`)
       if (s.cookies) reconnect.push('Selon le site (Google, Microsoft…), une nouvelle connexion peut être demandée sur une autre machine')
