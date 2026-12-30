@@ -27,6 +27,9 @@ server/                   TypeScript « effaçable » : lancé tel quel en dev, 
   perflog.ts              journal de performance facultatif (ui.perfLog) : data/perf/, 30 jours
   perfreport.ts           ce journal résumé jour par jour (Réglages → Diagnostic, scripts/perf-report.mjs)
   events.ts               journal des événements (la cloche)
+  todoline.ts             le type d'une ligne « À faire », partagé avec la page (types seulement)
+  todo.ts                 la zone « À faire » de la cloche, calculée depuis l'état courant (jamais le journal)
+  ghinbox.ts              revue demandée (liste des PRs déjà lue), commentaires et mentions (ETag, toutes les 2 min)
   gitread.ts              lecture des .git sans git ni écriture
   localgit.ts             onglet Local : verdicts et commandes proposées
   backup.ts               instantanés, export, restauration, réparation d'une config abîmée
@@ -40,13 +43,15 @@ src/
   components/             une vue ou un bloc par fichier (Gh*, LocalRepos, Set*, EventBell, BcStats, WhatsNew…) ; IssueComposer :
                           la fenêtre d'une tâche ou d'une carte, et la création d'issue (IssueHost, TrIssueHost)
   lib/                    appels API et polling (ghboard, local, events, admin…), markdown (aide),
-                          splitView (vue scindée : modes Flux / Messagerie et leurs deux cases, dispositions, son au dernier geste, pause, touches physiques et Maj, étiquettes AZERTY / QWERTY), splitViews (vues scindées gardées : `config.splitViews`, sans migration ; `last` = la dernière adresse de chaque copie), lastKeeper (écriture groupée de ces adresses : 5 s après la dernière navigation, au plus tard 60 s, jamais plus d'une fois par 30 s), SplitView.tsx / SplitViewComposer.tsx / SetSplit.tsx (la vue, sa fenêtre « Ajouter une vue scindée » et ses Réglages ; les copies du type Flux sont des webviews de plus sur la même partition, posées sur l'emplacement de leur panneau), tabCount (compteurs de Mes sites), railOrder (place des dossiers), siteSwitch (Ctrl+Tab),
+                          importPreview (aperçu avant import en listes), splitView (vue scindée : modes Flux / Messagerie et leurs deux cases, dispositions, son au dernier geste, pause, touches physiques et Maj, étiquettes AZERTY / QWERTY), splitViews (vues scindées gardées : `config.splitViews`, sans migration ; `last` = la dernière adresse de chaque copie), lastKeeper (écriture groupée de ces adresses : 5 s après la dernière navigation, au plus tard 60 s, jamais plus d'une fois par 30 s), SplitView.tsx / SplitViewComposer.tsx / SetSplit.tsx (la vue, sa fenêtre « Ajouter une vue scindée » et ses Réglages ; les copies du type Flux sont des webviews de plus sur la même partition, posées sur l'emplacement de leur panneau), tabCount (compteurs de Mes sites), railOrder (place des dossiers), siteSwitch (Ctrl+Tab),
                           dockerTabs (lignes Docker), settingsIndex (ce que la recherche trouve dans Réglages),
                           issueText (corps d'une issue liée), openTabs (↗ ouvrir les N), bcStats (📊 Stats),
-                          bellPrefs (ce qui compte dans la cloche), unreadSites (non-lus près de la cloche),
+                          bellPrefs (ce qui compte dans la cloche, une PR = une ligne), todoIgnore (lignes ignorées), siteMessages et useSiteMessages (les notifications des sites, en mémoire), unreadSites (non-lus près de la cloche),
                           ghDate (dates GitHub à l'heure locale), whatsNew (cartes « Quoi de neuf » par version)
   styles/                 index.css importe les feuilles dans l'ordre de la cascade
 desktop/                  l'appli (Electron)
+  site-notif.js           copie des notifications des sites vers la page (`homedash:site-notif`), rien sur disque ;
+                          site-notif-preload.js l'écoute dans la page du site et dans son service worker
   main.js                 vue scindée (IPC `homedash:split-*` : config, touches, survol, molette, actions) ; fenêtre, webviews de Mes sites (guest-preload.js : souris, clavier, rien
                           d'exposé), badge du Dock / barre des tâches, icône près de l'horloge (Windows),
                           menus, connexion Basecamp interceptée, cookies de l'export complet,
@@ -57,9 +62,11 @@ desktop/                  l'appli (Electron)
                           Avec extension-worker-preload.js et extension-site-worker-preload.js
   site-adapters.js        vue scindée (annonce `split-pass` avant une touche, pause des vidéos, molette synchronisée) : touche native ou clic par site (X, TikTok, Instagram) ; le seul fichier à
                           reprendre quand un de ces sites change ses pages
+  session-keep.js         avant de quitter : cookies de session datés (90 jours) et stockage des sites écrit sur disque
   server.js               lance le serveur, intercepte http://localhost:7777 (sessions des sites :
                           GET /api/file seulement)
   updater.js              mise à jour par la dernière Release (sha512 vérifié, données sauvegardées, journal Windows)
+  cpumeter.js             CPU par processus pour le journal de performance (une moyenne par lecteur), sans Electron
   assemble.sh             assemble desktop/app/ (coquille + server/ + public/ + CHANGELOG, GUIDE)
   electron-builder.yml    .dmg / .zip Mac (arm64, x64), setup.exe Windows, latest*.yml
   build-local.sh          l'appli construite sur ce Mac pour l'essayer (Docker + codesign ad hoc)
@@ -86,7 +93,7 @@ data/                     (non versionné, dev) ; dans l'appli : <userData>/data
 | --- | --- | --- |
 | `/api/config` | GET, PUT | Config de la page (validée, version précédente gardée) |
 | `/api/notes`, `/api/usage` | GET, PUT/POST, DELETE | Notes, compteurs de clics |
-| `/api/events` | GET, DELETE | Journal ; `?since=<seq>` pour la suite |
+| `/api/events` | GET, DELETE | Journal ; `?since=<seq>` pour la suite ; `todo` : les lignes « À faire » du moment |
 | `/api/github` | GET | Données d'un compte (`?account=`) |
 | `/api/github/refresh`, `/api/github/user/{login}` | POST | Forcer un fetch, changer d'utilisateur affiché |
 | `/api/github/accounts[/{id}]` | GET, POST, DELETE | Lister, ajouter, supprimer un compte |
@@ -149,6 +156,8 @@ elle-même et envoyer du JSON.
   la seule protection (double authentification indispensable).
 - **Le serveur tient le journal.** Il tourne en continu, voit tout même page fermée, et c'est le seul
   endroit qui décide ce qui est un événement : la cloche et les notifications ne font qu'afficher.
+- **« À faire » est un état, pas un journal** (`todo.ts`) : une ligne disparaît quand le problème est réglé, sans
+  que personne ait à l'effacer.
 - **L'onglet Local relit les `.git` à la main** (`gitread.ts`). Aucune commande git n'est sans écriture
   (`git status` réécrit l'index) ; relire les fichiers garantit qu'on ne touche jamais un dépôt.
   Validé contre git dans `tests-ts/gitread.test.ts` (packs, deltas `ofs` et `ref`, aucune écriture).

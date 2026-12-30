@@ -13,14 +13,17 @@
  * soumis à aucun refus. La page détecte l'appli (`window.homedashDesktop`,
  * posé par preload.js) et choisit seule webview ou iframe.
  */
-const { app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, nativeImage, session, shell, ipcMain, webContents } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, nativeImage, session, shell, ipcMain, webContents, powerMonitor } = require('electron')
 const { execFile, execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const server = require('./server')
 const { afterStart, runUpdate } = require('./updater')
+const { cpuMeter, processKind } = require('./cpumeter')
 const adapters = require('./site-adapters')
 const createExtensions = require('./extensions')
+const siteNotif = require('./site-notif')
+const { cookieDetails, keeper } = require('./session-keep')
 
 // Profil à part (tests, seconde instance) : HOMEDASH_PROFILE=/un/dossier. Sans
 // lui, ~/Library/Application Support/homedash (Mac), %APPDATA%\homedash (Windows).
@@ -456,6 +459,10 @@ function createWindow() {
   )
   win.on('resize', remember)
   win.on('move', remember)
+  win.on('hide', () => void keepTabSessions())
+  win.on('minimize', () => void keepTabSessions())
+  // Windows : fermeture de session ou extinction, sans `before-quit`.
+  win.on('session-end', () => void keepTabSessions())
 
   // Mac et Windows : fermer la fenêtre la cache, l'appli continue (pastilles,
   // cloche, sondages). Seul « Quitter » l'arrête (Dock, ou icône près de l'horloge).
@@ -633,6 +640,8 @@ function setupTabsSession(partition) {
   const allowed = new Set(['notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'media'])
   s.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)))
   s.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
+  // Copie des notifications des sites pour la cloche (site-notif.js, #204).
+  siteNotif.attach(s, partition, { guests, send: (msg) => win && !win.isDestroyed() && win.webContents.send('homedash:site-notification', msg) })
   void extensions.prepare(partition)
 }
 
@@ -900,7 +909,7 @@ async function firstRun() {
         (found
           ? `Une installation Docker de homedash a été trouvée :\n${found}\n\nReprendre ses données (liens, notes, comptes, jetons, sauvegardes) ? Elles sont copiées : l'original n'est pas touché.`
           : "Tu avais homedash avec Docker ? Choisis son dossier « data » pour reprendre tes données (copiées, l'original n'est pas touché).") +
-        '\n\nDepuis une autre machine : commence à zéro, puis Réglages → Sauvegardes → importer un export complet.',
+        '\n\nDepuis une autre machine : commence à zéro, puis Réglages → Sauvegardes → Importer un fichier….',
       buttons: found ? ['Reprendre ces données', 'Choisir un autre dossier…', 'Commencer à zéro'] : ['Choisir le dossier data…', 'Commencer à zéro'],
       defaultId: 0,
       cancelId: found ? 2 : 1,
@@ -1115,19 +1124,7 @@ ipcMain.handle('homedash:cookies-import', async (e, jar) => {
     const s = session.fromPartition(p)
     for (const c of list) {
       try {
-        const host = String(c.domain || '').replace(/^\./, '')
-        await s.cookies.set({
-          url: `${c.secure ? 'https' : 'http'}://${host}${c.path || '/'}`,
-          name: c.name,
-          value: c.value,
-          // Cookie d'hôte : pas de domaine, sinon il deviendrait valable pour les sous-domaines.
-          ...(c.hostOnly ? {} : { domain: c.domain }),
-          path: c.path,
-          secure: !!c.secure,
-          httpOnly: !!c.httpOnly,
-          ...(c.expirationDate ? { expirationDate: c.expirationDate } : {}),
-          ...(c.sameSite && c.sameSite !== 'unspecified' ? { sameSite: c.sameSite } : {}),
-        })
+        await s.cookies.set(cookieDetails(c))
         ok++
       } catch {
         failed++
@@ -1317,17 +1314,28 @@ ipcMain.on('homedash:notif-settings', (e) => {
 // chaque onglet perso, envoyés au serveur qui les écrit dans data/perf/
 // (perflog.py). Des noms d'onglets et de domaines, jamais d'adresse complète.
 const PERF_EVERY = 5 * 60 * 1000
+// Un lecteur par usage : chacun sa propre fenêtre de mesure (cpumeter.js).
+const CORES = require('node:os').cpus().length || 1
+const sampleCpu = cpuMeter(CORES, PERF_EVERY * 1.5)
+const spikeCpu = cpuMeter(CORES, 60 * 1000)
+// Fenêtre cachée ou montrée depuis le dernier relevé : sa moyenne n'est ni « visible » ni « cachée ».
+let stateChanged = false
+const r1 = (x) => Math.round(x * 10) / 10
 
 function postPerf(record) {
   call('POST', '/api/perf', { source: 'app', ...record }).catch(() => undefined) // serveur arrêté : la mesure est perdue, rien de grave
 }
 
-async function perfSample(kind = 'sample', extra = {}) {
+async function perfSample(kind = 'sample', extra = {}, usage = null) {
   if (!win || win.isDestroyed()) return
   const metrics = app.getAppMetrics()
+  const use = usage || sampleCpu(metrics) // un pic garde les 30 s du guetteur ; null : pas de mesure (réveil)
+  const share = (m) => use?.get(m.pid) || 0
+  const mixed = stateChanged
+  if (!usage) stateChanged = false
   const byPid = new Map(metrics.map((m) => [m.pid, m]))
   const mb = (m) => (m ? Math.round(m.memory.workingSetSize / 1024) : null) // Ko → Mo
-  const cpu = (m) => (m ? Math.round(m.cpu.percentCPUUsage * 10) / 10 : null)
+  const cpu = (m) => (m && use ? r1(share(m)) : null)
   // Nom et compte de chaque onglet : la page les connaît (webview → onglet).
   let names = {}
   try {
@@ -1349,16 +1357,26 @@ async function perfSample(kind = 'sample', extra = {}) {
       host = ''
     }
     const n = names[id] || {}
-    tabs.push({ tab: n.label || host, account: n.account || null, host, pid, mb: mb(byPid.get(pid)), cpu: cpu(byPid.get(pid)) })
+    const t = { tab: n.label || host, account: n.account || null, host, pid, mb: mb(byPid.get(pid)), cpu: cpu(byPid.get(pid)) }
+    if (g.isCurrentlyAudible()) t.audible = true
+    tabs.push(t)
   }
   // Deux onglets du même site et du même compte peuvent partager un processus.
   for (const t of tabs) if (pids.get(t.pid) > 1) t.shared = true
   const byType = (type) => metrics.filter((m) => m.type === type).reduce((s, m) => s + mb(m), 0)
+  const kinds = { page: win.webContents.getOSProcessId(), guests: pids, server: 'homedash-server' }
+  const cpuBy = {}
+  for (const m of metrics) {
+    const k = processKind(m, kinds)
+    cpuBy[k] = (cpuBy[k] || 0) + share(m)
+  }
+  for (const k in cpuBy) cpuBy[k] = r1(cpuBy[k])
   postPerf({
     kind,
     ...extra,
     total_mb: metrics.reduce((s, m) => s + mb(m), 0),
-    cpu: Math.round(metrics.reduce((s, m) => s + m.cpu.percentCPUUsage, 0) * 10) / 10,
+    ...(use ? { cpu: r1(metrics.reduce((s, m) => s + share(m), 0)), cpu_by: cpuBy } : {}),
+    ...(mixed ? { mixed: true } : {}),
     procs: metrics.length,
     page_mb: mb(byPid.get(win.webContents.getOSProcessId())),
     main_mb: byType('Browser'),
@@ -1376,12 +1394,13 @@ let lastSpike = 0
 function watchSpikes() {
   const metrics = app.getAppMetrics()
   const total = metrics.reduce((s, m) => s + m.memory.workingSetSize / 1024, 0)
-  const cpu = metrics.reduce((s, m) => s + m.cpu.percentCPUUsage, 0)
+  const use = spikeCpu(metrics)
+  const cpu = metrics.reduce((s, m) => s + (use?.get(m.pid) || 0), 0)
   const grew = lastTotal ? total - lastTotal : 0
   lastTotal = total
   if ((cpu < 80 && grew < 400) || Date.now() - lastSpike < 5 * 60 * 1000) return
   lastSpike = Date.now()
-  void perfSample('spike', { reason: cpu >= 80 ? 'cpu' : 'memoire', grew_mb: Math.round(grew) })
+  void perfSample('spike', { reason: cpu >= 80 ? 'cpu' : 'memoire', grew_mb: Math.round(grew) }, use)
 }
 
 // ── Cycle de vie ────────────────────────────────────────────────────────────
@@ -1400,6 +1419,11 @@ async function unloadGuests(ms = 1500) {
     new Promise((r) => setTimeout(r, ms)),
   ])
 }
+
+/** Sites ouverts depuis le lancement : leurs connexions gardées pour la prochaine fois (session-keep.js). */
+const keepTabSessions = keeper(() => [...ready].map((p) => session.fromPartition(p)))
+/** Aussi en route : un plantage ou une extinction ne passent pas par la fermeture. */
+const KEEP_EVERY = 5 * 60 * 1000
 
 /** Recharger homedash (⌘R, après une mise à jour) : les sites fermés proprement d'abord. */
 async function reloadHome() {
@@ -1434,7 +1458,8 @@ if (!app.requestSingleInstanceLock()) {
     if (unloaded) return
     e.preventDefault()
     postPerf({ kind: 'event', event: 'quit' })
-    void unloadGuests().finally(() => {
+    // Après les sites : leur `unload` peut encore écrire un cookie ou un jeton.
+    void unloadGuests().then(keepTabSessions).finally(() => {
       unloaded = true
       server.stop() // le serveur suit l'appli : quitter l'arrête
       app.quit()
@@ -1476,6 +1501,7 @@ if (!app.requestSingleInstanceLock()) {
       })
     }
     setupTabsSession(PARTITION)
+    setInterval(() => void keepTabSessions(), KEEP_EVERY)
     setupMenu()
     // Une branche changée dans le terminal : le menu suit au retour sur l'appli.
     if (REPO_DIR) app.on('browser-window-focus', () => setupMenu())
@@ -1486,6 +1512,14 @@ if (!app.requestSingleInstanceLock()) {
     postPerf({ kind: 'event', event: 'start', version: app.getVersion(), electron: process.versions.electron })
     win.on('hide', () => postPerf({ kind: 'event', event: 'hide' }))
     win.on('show', () => postPerf({ kind: 'event', event: 'show' }))
+    for (const e of ['hide', 'show', 'minimize', 'restore']) win.on(e, () => (stateChanged = true))
+    // Au réveil, les moyennes repartent de maintenant : la veille les diluerait.
+    powerMonitor.on('resume', () => {
+      const metrics = app.getAppMetrics()
+      sampleCpu.rebase(metrics)
+      spikeCpu.rebase(metrics)
+      stateChanged = false
+    })
     setTimeout(() => perfSample(), 60 * 1000) // une première mesure, le temps que tout charge
     setInterval(() => perfSample(), PERF_EVERY)
     setInterval(watchSpikes, 30 * 1000)

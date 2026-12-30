@@ -40,6 +40,8 @@ contextBridge.exposeInMainWorld('homedashDesktop', {
     'extension-store',
     // Vue scindée : plusieurs sites côte à côte (#160).
     'split-view',
+    // Notifications des sites dans la cloche (#204).
+    'site-notifications',
   ],
   /** Nombre affiché sur l'icône du Dock (0 = rien). */
   setBadge: (n) => ipcRenderer.send('homedash:badge', n),
@@ -130,6 +132,12 @@ contextBridge.exposeInMainWorld('homedashDesktop', {
     const handler = (_e, id, kind) => cb(id, kind)
     ipcRenderer.on('homedash:split-hover', handler)
     return () => ipcRenderer.removeListener('homedash:split-hover', handler)
+  },
+  /** Notification d'un site ({ id?, partition?, origin?, title, body, tag }), en mémoire seulement. Renvoie de quoi se désabonner. */
+  onSiteNotification: (cb) => {
+    const handler = (_e, msg) => cb(msg)
+    ipcRenderer.on('homedash:site-notification', handler)
+    return () => ipcRenderer.removeListener('homedash:site-notification', handler)
   },
   onSiteSwitch: (cb) => {
     const handler = (_e, step) => cb(step)

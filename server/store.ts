@@ -173,7 +173,7 @@ export function backupConfig(): void {
 }
 
 /** JSON aux clés triées : deux configs égales ont la même forme, quel que soit l'ordre des clés. */
-function canonical(v: unknown): string {
+export function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(',')}]`
   if (v && typeof v === 'object')
     return `{${Object.keys(v as Obj)
@@ -297,7 +297,7 @@ export function validateConfig(cfg: unknown): string | null {
       for (const field of ['session', 'parent']) {
         if (tab[field] !== undefined && tab[field] !== null && !isStr(tab[field])) return `tabs[${i}].${field} doit être un texte`
       }
-      for (const flag of ['sleep', 'kept', 'embed', 'capture', 'preload', 'notify', 'pauseHidden']) {
+      for (const flag of ['sleep', 'kept', 'embed', 'capture', 'preload', 'notify', 'pauseHidden', 'bellMessages']) {
         if (tab[flag] !== undefined && tab[flag] !== null && typeof tab[flag] !== 'boolean')
           return `tabs[${i}].${flag} doit être vrai ou faux`
       }

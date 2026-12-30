@@ -1,6 +1,7 @@
 #!/bin/sh
 # Assemble desktop/app/ : tout ce que contient l'appli.
-#   main.js, preload.js, guest-preload.js, site-adapters.js, server.js, updater.js, package.json
+#   main.js, preload.js, guest-preload.js, site-adapters.js, site-notif*.js, session-keep.js, server.js, updater.js,
+#   release.js, cpumeter.js, package.json
 #   server/   le serveur compilé (tsc → dist-server/), modules ESM
 #   public/   le front compilé (vite → dist/), et les captures du guide sous guide/
 #   CHANGELOG.md, GUIDE.md
@@ -11,7 +12,7 @@ ROOT=..
 [ -f "$ROOT/dist/index.html" ] || { echo "✗ front absent : npm run build à la racine"; exit 1; }
 [ -f "$ROOT/dist-server/host.js" ] || { echo "✗ serveur absent : npm run build à la racine"; exit 1; }
 rm -rf app build && mkdir -p app/server app/public build
-cp main.js preload.js guest-preload.js site-adapters.js server.js updater.js release.js extensions.js extension-worker-preload.js extension-site-worker-preload.js app/
+cp main.js preload.js guest-preload.js site-adapters.js site-notif.js site-notif-preload.js session-keep.js server.js updater.js release.js cpumeter.js extensions.js extension-worker-preload.js extension-site-worker-preload.js app/
 # Les seules dépendances à l'exécution : les extensions de navigateur des sites (#203, CLAUDE.md),
 # installées d'après le verrou de desktop/.
 cp package.json package-lock.json app/

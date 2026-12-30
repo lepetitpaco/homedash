@@ -144,11 +144,17 @@ const list = [
   ev('ren-new', 'info', 'github', '🤖 Renovate disponible — web', 'Update dependency vite to v7.2.4', 2.1, 'web'),
   ev('ren-new', 'info', 'github', '🤖 Renovate disponible — api', 'Update dependency vite to v7.2.4', 2, 'api'),
   ev('bc-notif', 'info', 'basecamp', '💬 Grace — Re: Démo de vendredi', 'Produit · Je peux montrer le paiement si tu veux.', 1),
-  ev('pr-fail', 'bad', 'github', '✗ CI fail — api #142', 'Export des commandes en CSV', 0.5, 'api'),
+  { ...ev('pr-fail', 'bad', 'github', '✗ CI en échec — api #142', 'Export des commandes en CSV', 0.5, 'api'), url: 'https://github.com/acme/api/pull/142' },
 ]
 // Comme le serveur : la plus récente en haut
 list.sort((x, y) => y.ts - x.ts)
-export const events = { events: list, seq, total: list.length }
+// « À faire » : l'état courant, seule zone comptée. Les mêmes PRs et branches que les onglets GitHub et Local.
+const todo = [
+  { id: 'gh-review:web#94', state: '1', kind: 'gh-review', level: 'info', source: 'github', repo: 'web', title: '👀 Revue demandée — web #94', body: 'Panier : garder les articles après connexion', url: 'https://github.com/acme/web/pull/94' },
+  { id: 'pr-fail:api#142', state: '1', kind: 'pr-fail', level: 'bad', source: 'github', repo: 'api', title: '✗ CI en échec — api #142', body: 'Export des commandes en CSV', url: 'https://github.com/acme/api/pull/142' },
+  { id: 'local-cleanup', state: '1', kind: 'local-cleanup', level: 'warn', source: 'local', repo: '', title: '🧹 1 branche à nettoyer', body: 'api', url: '' },
+]
+export const events = { events: list, seq, total: list.length, todo }
 
 const tc = (n, title, list, o = {}) => ({
   id: `c${n}`, short_link: `sl${n}`, title, url: `https://trello.com/c/sl${n}`, board_id: 'b1', board: 'Site perso',

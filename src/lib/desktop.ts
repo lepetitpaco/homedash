@@ -34,6 +34,8 @@ export type Desktop = {
   onAudio?: (cb: (state: { id: number; audible: boolean }) => void) => () => void
   /** Clic ou Échap dans un site (≥ 1.1.0) ; renvoie de quoi se désabonner. */
   onGuestDown?: (cb: (kind: 'click' | 'escape') => void) => () => void
+  /** Notification d'un site (`site-notifications` dans features, #204) ; renvoie de quoi se désabonner. */
+  onSiteNotification?: (cb: (n: import('./siteMessages').SiteNotification) => void) => () => void
   /** Ctrl+Tab (`site-switch` dans features) ; un nombre = ouvrir la tuile de ce rang ; renvoie de quoi se désabonner. */
   onSiteSwitch?: (cb: (step: 'next' | 'prev' | 'open' | 'cancel' | number) => void) => () => void
   /** Extensions de navigateur dans les sites, depuis le Chrome Web Store (`extension-store` dans features, #203). */
@@ -145,6 +147,8 @@ export const hasSessions = !!desktop?.features?.includes('sessions')
 export const hasLinkFlip = !!desktop?.features?.includes('link-flip')
 /** L'appli sait afficher plusieurs sites côte à côte (vue scindée, #160). */
 export const hasSplitView = !!desktop?.features?.includes('split-view')
+/** L'appli donne une copie des notifications des sites (zone « Messages » de la cloche, #204). */
+export const hasSiteNotifications = !!desktop?.features?.includes('site-notifications')
 /** L'appli sait donner la mémoire de chaque site. */
 export const hasTabMemory = !!desktop?.features?.includes('tab-memory')
 

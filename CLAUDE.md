@@ -54,7 +54,9 @@ Toute page ou réglage nouveau entre dans `src/lib/settingsIndex.ts` (la recherc
 | pastille | seulement le style « Pastilles » des onglets du haut | |
 | tuiles | les liens épinglés et les plus utilisés de Raccourcis | (disposition de la barre) |
 | compte | une connexion à part pour un même site (pro / perso) | compte de connexion, session |
-| Activité | la cloche et sa page | événements, journal |
+| Activité | la zone jamais comptée de la cloche, et la page qui la détaille | événements, journal |
+| À faire | la zone comptée de la cloche : un état qui attend une action | todo, tâches (celles de Basecamp) |
+| Messages | la zone des notifications des sites | alertes |
 | Local | l'onglet et ses réglages (les dépôts de ton disque) | Dépôts locaux |
 | Raccourcis | la page d'accueil (⚡) | |
 | vue scindée | plusieurs sites côte à côte, rangée dans la barre de gauche comme un site | split, multi-fenêtre |
@@ -218,6 +220,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 ## Pièges connus
 
 **GitHub**
+- Connexions des sites (`desktop/session-keep.js`, #201) : l'API d'Electron ne dit pas qu'un cookie est **cloisonné**
+  (CHIPS). Un cookie de session cloisonné reposé avec une date redevient un cookie commun. Toujours passer `sameSite`
+  à `cookies.set` (`unspecified` compris), sinon Electron en choisit un autre.
 - Une instance `GitHubAccount` **par compte** (`accounts.configure`) : pas d'état partagé entre
   comptes. `localgit` importe `accounts` sous le nom `github` (même API, agrégée).
 - Repos écrits `propriétaire/repo` ; `configure()` les ramène au nom court (clé partout) et garde le
@@ -246,6 +251,22 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 
 **Journal et cloche**
 - `events.ts` est le **seul** endroit qui décide ce qui est un événement ; le front affiche.
+- **Trois zones** (#204) : « À faire » vient de l'état courant (`todo.ts`, plus les non lues Basecamp / Trello), seule
+  comptée ; « Activité » du journal, jamais comptée. Un nouveau type : sa famille dans `bellPrefs.ts` (`todo: true`
+  s'il a une ligne « À faire »). `latestPerPr` se fait **avant** de masquer un type, sinon un état dépassé reparaît.
+- « À faire » ne suit pas l'utilisateur observé dans l'onglet GitHub : mes PRs sortent de la liste complète (`myOpen`).
+- **Illisible n'est pas vide** (401, 403, limite, panne) : les lectures passent par `list()`, qui rend `null` ; on garde les
+  lignes d'avant (seulement celles lues avec ce jeton) et la zone le dit. Une liste jamais lue ne fait aucune
+  nouveauté quand elle revient. Toute nouvelle lecture qui nourrit « À faire » ou le journal suit la même règle, les
+  détails aussi (CI, commentaires d'un rapport : `unread` / `reportUnread`). Une copie en cache rendue pendant une panne
+  compte comme illisible. Deux comptes sur le même dépôt : celui qui lit à jour l'emporte (`reads()`).
+- Mes PRs se comparent à part (`mineFor`) : un collègue affiché ne doit pas faire taire mes échecs. `data.prs` et
+  `data.merged` disent à qui ils sont par `shownUser`, fixé seulement à la fin d'une passe.
+- « Ignorer » une ligne « À faire » (`todoIgnore.ts`, navigateur) vaut pour son `state` seulement.
+- **Messages des sites** (`desktop/site-notif*.js`) : en mémoire seulement : homedash ne les écrit ni sur disque, ni au journal, ni en console (Chromium garde
+  de son côté celles des service workers dans le profil : ne pas promettre « jamais sur disque »).
+  Préchargement de session `frame` **et** `service-worker` (testé sous Electron 44) : sans le second, rien de ce qu'un
+  service worker affiche seul. `Proxy` autour de `Notification` : la notification du système reste celle du site.
 - `seq` (jamais réutilisé, même après `clear()`) et non `ts` pour repérer le nouveau.
 - Amorçage : une section jamais vue ne produit rien (sinon le premier fetch déverse tout l'état).
 - Front : `baseline` (en mémoire, rien notifié au chargement) ≠ `seen` (localStorage, le compteur).
@@ -309,6 +330,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
     chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante). Sous
     Linux, un 2e lancement donne une page blanche (service worker de la page, déjà avant #203) : effacer
     `<profil>/Service Worker` entre deux essais.
+- **Electron 45 : pas sans décision** (#202, essayé avec 45.0.0 et 45.8.3 sous xvfb) : une webview garée hors écran
+  (`.is-parked`) devient `visibilityState: 'hidden'` (minuteries à 1/s, plus de rAF) même fenêtre ouverte ; sous 44.13.4
+  elle reste `visible`. Avant de monter : vérifier compteurs, notifications et médias des sites garés.
 - Icônes de Mes sites : `SiteIcon` (recadrage canvas) via `/api/favicon?host=` ; le serveur ne
   contacte que le service de favicons, ou le site lui-même s'il est un onglet de la config. Jamais une
   adresse venue de la page.
@@ -510,6 +534,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   `preloads()` (sites à non-lus), sinon au premier clic ; `sleep` les décharge.
 - Sondages : arrêt page cachée (`usePageVisible`), et `sameOr()` (pas de `setData` si rien n'a changé :
   sinon toute la page se redessine). GitHub sans page : `accounts.SLOW_EVERY` (3 min).
+- CPU dans l'appli (#202) : `percentCPUUsage` est la moyenne depuis le **dernier appel** à `getAppMetrics()`, d'où
+  qu'il vienne. Ne jamais la lire pour une mesure : `cpuMeter()` (`desktop/cpumeter.js`), un lecteur par usage, sur
+  `cumulativeCPUUsage`.
 - `accounts.remoteVersion()` ne bouge que si le distant change : chaque nouvelle version relance un
   scan Local complet du disque.
 - Une écriture de config déclenche `reloadAll()` (relecture GitHub) : ne pas écrire à chaque

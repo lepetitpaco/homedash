@@ -264,35 +264,48 @@ Chaque touche = une action de ta part : homedash ne boucle jamais, ne lit ni ne 
 
 ## 🔔 Notifications
 
-La cloche, en haut à droite : ce qui s'est passé (CI, PRs, branches à nettoyer, Basecamp, Trello, nouvelle
-version).
+La cloche, en haut à droite, en trois zones. Son nombre ne compte que **ce qui est à faire**.
+
+| Zone | Ce qu'elle montre |
+| --- | --- |
+| **À faire** (seule comptée) | Revue demandée, CI en échec sur une de tes PRs, Renovate en échec, rapport à publier, branches à nettoyer (une seule ligne : « 12 branches à nettoyer »), notifs Basecamp / Trello non lues. Une ligne part toute seule quand c'est réglé ; *Ignorer* la retire jusqu'à ce que son état change (nouveau commit, nouvel échec, nouveau message). |
+| **Messages** (appli de bureau) | Les notifications de tes sites ; un clic ouvre le site. |
+| **Activité** (jamais comptée) | Ce qui est arrivé : CI repassée au vert, PR mergée, mention GitHub, commentaires (discrets au départ, groupés par PR), Renovate, version disponible. Une PR = une ligne, avec son dernier état. |
 
 ![La cloche ouverte](docs/screenshots/cloche.jpg)
 
 #### Comment faire
 
-- **Voir** : clic sur la cloche ; *Tout voir* ouvre l'historique. Une seule liste, la plus récente en
-  haut ; filtres *Tout*, *GitHub & Local*, *Basecamp*, *Trello* (ces deux derniers quand le service est connecté).
-- **Notifs Basecamp** : les non lues en tête (« non lue »), puis celles déjà vues, qui **restent** une
-  fois lues dans Basecamp : tu peux y revenir.
+- **Voir** : clic sur la cloche ; *Tout voir* ouvre l'historique de l'activité. Filtres *Tout*, *GitHub & Local*,
+  *Basecamp*, *Trello* (ces deux derniers quand le service est connecté).
+- **Notifs Basecamp** : les non lues dans *À faire*, puis, une fois lues, dans *Activité*, où elles **restent**.
+- **Messages des sites** : *effacer* les retire de la cloche (rien ne change dans le site). Pour en couper un :
+  *Réglages → Notifications → Messages des sites*. homedash les garde **en mémoire seulement** : le recharger ou
+  le quitter les oublie. Au plus 5 par site. Il faut que le site soit chargé, et ses notifications autorisées dans le site.
 - **Tout actualiser** : ⟳ à côté de la cloche relit GitHub, Basecamp, Trello, tes dépôts, la cloche et les
   non-lus de tes sites (ceux en veille sont réveillés).
 - **Notifications du système** : *activer* en bas de la cloche (coupées au départ).
 - **Faire taire un onglet** : clic droit sur son icône → *Couper les notifications*.
-- **Trop de bruit ?** *Réglages → Notifications → Ce qui compte dans la cloche* : pour chaque type (CI en échec,
-  CI qui repasse au vert, PR mergées, Renovate, branches à nettoyer, Basecamp, Trello), *Compter* (le défaut),
-  *Discret* (dans la liste, sans compteur ni notification) ou *Masqué*.
+- **Trop de bruit ?** *Réglages → Notifications → Ce qui compte dans la cloche* : pour chaque type, *Compter*
+  (ou *Notifier* pour ce qui n'est jamais compté), *Discret* (dans la liste, sans compteur ni notification
+  du bureau) ou *Masqué*.
 - **Le nombre sur l'icône de l'appli** : non-lus des sites, cloche, ou les deux (*Réglages →
   Notifications*).
 
 #### Bon à savoir
 
-- Ouvrir la cloche efface ses nouveautés. Une notif Basecamp ou Trello reste comptée tant qu'elle n'est
-  pas lue dans Basecamp ou Trello.
-- **🧹 Branche mergée** : annoncée une seule fois, en une ligne même si elle est dans plusieurs dépôts ;
-  un clic ouvre l'onglet Local et sa commande.
+- Ouvrir la cloche ne fait pas baisser son nombre : c'est régler la chose qui le fait.
+- **Revue, commentaires, mentions** : sur les dépôts suivis pour les PRs, sans droit de plus sur ton jeton. La
+  revue demandée à une équipe entière n'est pas vue, ni au-delà des 100 PRs ouvertes les plus récentes d'un dépôt.
+  Commentaires et mentions sont relus toutes les 2 minutes.
+- **« GitHub illisible »** dans la cloche : jeton expiré, accès refusé, limite d'appels ou panne. La liste garde
+  l'état de la dernière lecture ; pour un jeton expiré, *Réglages → GitHub*.
+- **Rapport à publier** : reste dans *À faire* 14 jours au plus, ou jusqu'à ce qu'il soit publié ou écarté.
+- **Ce qui échappe aux Messages** : un site en veille ou pas chargé, une notification affichée par un cadre
+  intégré à la page, et tout ce qu'un site n'envoie qu'en « push » (l'appli ne les reçoit pas du tout).
+- **🧹 Branches à nettoyer** : une seule ligne, mise à jour ; un clic ouvre l'onglet Local et ses commandes.
 - **🤖 Renovate** : une même version sur plusieurs dépôts ne fait qu'**une ligne** (« ×6 », les autres
-  dépôts dessous), et ne compte qu'une fois.
+  dépôts dessous).
 - **Rien sur l'icône du Dock ?** macOS l'affiche seulement si *Pastilles de l'app* est activé pour
   homedash : *Réglages → Notifications → ouvrir les réglages de notifications du Mac*.
 
@@ -454,7 +467,7 @@ garde tes modifications en brouillon, retrouvées au retour.
 | 🧭 Barres et onglets | Barre de gauche ou onglets en haut, disposition, style et taille des onglets, masquage automatique, place de Raccourcis/GitHub/Local (⚡) |
 | 🎛 Affichage | Ce qui s'affiche (horloge, tuiles…), largeur de la page ; repliés : densité de Raccourcis, colonnes GitHub / Local, tuiles, test des voyants |
 | ◫ Vue scindée | Ce qui pré-remplit une nouvelle vue (Flux / Messagerie, défilement synchronisé, actions par site) ; les lettres affichées du clavier (automatique, AZERTY, QWERTY) |
-| 🔔 Notifications | Ce qui compte dans la cloche (par type : compter, discret, masqué), notifications du bureau, compteur sur l'icône de l'appli |
+| 🔔 Notifications | Ce qui compte dans la cloche (par type : compter, discret, masqué), messages des sites, notifications du bureau, compteur sur l'icône de l'appli |
 | 💾 Sauvegardes | Les 5 dernières à restaurer, *Voir tout* pour faire le ménage ; export complet pour une autre machine |
 | 📖 Aide | Ce guide, et *Diagnostic* : journal d'erreurs et journal de performance. le numéro de version, en haut : le changelog complet et **✨ Quoi de neuf** |
 
@@ -466,20 +479,27 @@ ton homedash seulement.
 
 ## 💾 Sauvegardes
 
-homedash sauvegarde tes liens, réglages et notes tout seul : chaque jour, et avant chaque mise à jour.
+homedash sauvegarde tes liens, réglages et notes tout seul : au plus une fois par jour, seulement si
+quelque chose a changé, et avant chaque mise à jour.
 
 ![Réglages → Sauvegardes](docs/screenshots/sauvegardes.jpg)
 
-- **Revenir en arrière** : *restaurer* sur une ligne. L'état actuel est sauvegardé juste avant.
-- **Faire le ménage** : coche des lignes (ou *tout*, *les automatiques*, *plus de 7 jours*), puis
-  *supprimer la sélection*.
-- **Changer de machine** (un Mac et un PC, par exemple) : *Export complet*, avec un mot de passe. Le
-  fichier `.homedash` emporte tout, jetons GitHub, Basecamp et Trello et connexions de tes sites compris,
-  chiffré. Sur l'autre machine : *importer un export complet…*, le mot de passe, puis *aperçu* montre ce
-  qu'il contient avant de rien changer. Certains sites (Google, Microsoft…) redemandent quand même la
-  connexion sur une nouvelle machine.
-- **Juste tes réglages** : *télécharger*, puis *restaurer un fichier…*. Ce fichier-là ne contient pas
-  les jetons : recolle-les ensuite.
+- **Revenir en arrière** : *Restaurer* sur une ligne. L'état actuel est sauvegardé juste avant.
+- **Faire le ménage** : *Voir tout*, coche des lignes (ou *Tout*, *Les automatiques*, *Plus de 7 jours*),
+  puis *Supprimer la sélection*.
+- **Changer de machine** (un Mac et un PC, par exemple) : en bas de la page, *Export complet*, avec un mot
+  de passe. Le fichier `.homedash` emporte, chiffrés : réglages, notes, jetons GitHub, Basecamp et Trello,
+  et les cookies de tes sites (depuis l'appli de bureau).
+- **Importer** : un seul bouton, *Importer un fichier…*, pour un export `.homedash` (avec son mot de
+  passe) comme pour une sauvegarde `.json`. Avant de rien changer, il liste ce qui sera repris, ce qui sera
+  remplacé et ce qu'il faudra reconnecter.
+- **Ce qui ne se transporte pas** : les sites qui gardent leur connexion ailleurs que dans les cookies
+  (Discord, WhatsApp, Telegram…) : reconnecte-les sur la nouvelle machine. Certains autres (Google,
+  Microsoft…) peuvent aussi redemander la connexion.
+- **Sans retour** : les connexions des sites contenues dans le fichier remplacent celles de la machine ;
+  elles ne sont pas sauvegardées avant.
+- **Juste tes réglages** : *Télécharger*, puis *Importer un fichier…*. Ce fichier-là ne contient pas les
+  jetons : recolle-les ensuite.
 
 ## 🆘 En cas de souci
 

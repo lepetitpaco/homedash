@@ -2,7 +2,7 @@
 
 import { describe, expect, it } from 'vitest'
 
-import { BELL_FAMILIES, cleanPrefs, familyOf, groupEvents, groupKey, levelOf, othersOf, unseenCount } from '../src/lib/bellPrefs.ts'
+import { BELL_FAMILIES, cleanPrefs, familyOf, groupEvents, groupKey, levelOf, othersOf } from '../src/lib/bellPrefs.ts'
 
 let seq = 0
 const day = (h: number) => new Date(2026, 10, 5, h, 0).getTime() / 1000
@@ -65,20 +65,8 @@ describe('regroupement Renovate', () => {
     expect(groupEvents(list)).toHaveLength(2)
   })
   it('garde l’ordre (plus récent d’abord) entre les lignes', () => {
-    const a = ev('pr-fail', 'x', '✗ CI fail — x #1')
+    const a = ev('pr-fail', 'x', '✗ CI en échec — x #1')
     const list = [renNew('a'), a, renNew('b')]
     expect(groupEvents(list).map((g) => g.head)).toEqual([list[0], a])
-  })
-})
-
-describe('compteur', () => {
-  it('compte des lignes, sans les discrètes ni les déjà vues', () => {
-    const old = ev('pr-fail', 'x', '✗ CI fail — x #1')
-    // plus récent d'abord, comme le journal : `old` est le plus ancien
-    const list = [old, renNew('a'), renNew('b'), renNew('c'), ev('pr-pass', 'x', '✓ CI pass — x #1')].reverse()
-    const seen = old.seq
-    expect(unseenCount(list, seen, {})).toBe(2)
-    expect(unseenCount(list, seen, { 'ci-pass': 'quiet' })).toBe(1)
-    expect(unseenCount(list, seen, { renovate: 'quiet', 'ci-pass': 'hide' })).toBe(0)
   })
 })

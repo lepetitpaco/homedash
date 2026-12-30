@@ -46,8 +46,8 @@ jeton GitHub, dossiers de code, Basecamp, Trello). Les mises à jour arrivent to
 ## Bon à savoir
 
 - **Tes données restent sur ta machine** (`~/Library/Application Support/homedash` sur Mac,
-  `%APPDATA%\homedash` sous Windows), sauvegardées chaque jour. Changer de machine : *Réglages →
-  Sauvegardes → Export complet* (chiffré).
+  `%APPDATA%\homedash` sous Windows), sauvegardées quand elles changent. Changer de machine : *Réglages →
+  Sauvegardes → Changer de machine* (export chiffré).
 - **Rien n'est collecté** : ni compte, ni statistiques, ni pisteur. Les jetons (GitHub, Basecamp, Trello) ne
   quittent jamais l'appli. Le détail : **[PRIVACY.md](PRIVACY.md)**.
 - **Rien n'est modifié sans toi** : l'onglet Local lit tes dossiers sans y toucher ; Basecamp et Trello ne

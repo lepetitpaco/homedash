@@ -224,6 +224,19 @@ body::before {
   flex: 0 0 auto;
 }
 
+/* Très étroit : l'heure sans la date, et les boutons passent à la ligne plutôt que de sortir de l'écran. */
+@media (max-width: 480px) {
+  .topbar-right {
+    flex: 1 1 0;
+    min-width: 0;
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+  .clock em {
+    display: none;
+  }
+}
+
 .clock {
   display: flex;
   flex-direction: column;

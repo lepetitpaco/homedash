@@ -631,3 +631,27 @@
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
+
+/* Changer de machine : l'aperçu avant import, en listes. */
+.set-transfer .set-add {
+  align-items: center;
+}
+.set-preview h4 {
+  margin: 0.5rem 0 0.2rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text);
+}
+.set-preview ul {
+  margin: 0;
+  padding-left: 1.1rem;
+  font-size: 0.78rem;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+.set-preview li {
+  overflow-wrap: anywhere;
+}
+.set-preview .set-add {
+  margin-top: 0.6rem;
+}
