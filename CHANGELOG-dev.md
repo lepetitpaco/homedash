@@ -9,3 +9,5 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
   contre cachée, dans Réglages → Aide et dans le texte à copier. Sites qui ont du son notés.
 - Mesure du CPU corrigée : elle ne couvrait que les dernières secondes avant le relevé, pas les 5 minutes. Les
   chiffres de CPU d'avant ne sont pas comparables.
+- Contrôle de mise à jour : un GitHub injoignable au réveil est réessayé (10 s, 30 s, 1 min 30) avant d'être
+  signalé.

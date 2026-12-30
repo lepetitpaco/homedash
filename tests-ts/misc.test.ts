@@ -191,6 +191,46 @@ describe('icônes', () => {
   })
 })
 
+describe('contrôle de mise à jour', () => {
+  beforeEach(() => {
+    errlog.clear()
+    errlog.resetBurst()
+  })
+  afterEach(() => updates.setOpen((url, init) => fetch(url, init)))
+  const release = () => new Response(JSON.stringify({ tag_name: 'v0.0.0' }))
+  it('GitHub injoignable de façon passagère : réessayé, rien au journal', async () => {
+    const before = errlog.listing().length
+    let calls = 0
+    updates.setOpen(async () => {
+      calls++
+      if (calls === 1) throw new Error('fetch failed')
+      if (calls === 2) return new Response('<html>', { status: 502 })
+      return release()
+    })
+    await updates.check([0, 0, 0])
+    expect(calls).toBe(3)
+    expect(updates.payload().error).toBe(null)
+    expect(errlog.listing().length).toBe(before)
+  })
+  it('toujours injoignable : dit et journalisé une fois ; un refus n’est pas réessayé', async () => {
+    let calls = 0
+    updates.setOpen(async () => {
+      calls++
+      throw new Error('fetch failed')
+    })
+    await updates.check([0, 0])
+    expect(calls).toBe(3)
+    expect(updates.payload().error).toContain('GitHub ne répond pas')
+    calls = 0
+    updates.setOpen(async () => {
+      calls++
+      return new Response('{}', { status: 403 })
+    })
+    await updates.check([0, 0])
+    expect(calls).toBe(1)
+  })
+})
+
 describe('journal de performance', () => {
   it("éteint, rien n'est écrit", () => {
     perflog.configure(false)
