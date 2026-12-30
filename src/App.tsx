@@ -30,6 +30,7 @@ import SearchResults from './components/SearchResults'
 import Section, { type SectionCtx } from './components/Section'
 import SettingsPage from './components/SettingsPage'
 import Tabs, { type StripSize, type Tab, type TabId, type TabLook } from './components/Tabs'
+import ExtensionBar from './components/ExtensionBar'
 import TopBar from './components/TopBar'
 import { useConfigState, type SaveState } from './hooks/useConfigState'
 import { useContextMenus } from './hooks/useContextMenus'
@@ -2497,6 +2498,15 @@ export default function App() {
       items.push({ icon: '→', label: 'Suivant', disabled: !m.canForward, onSelect: () => act(m.id, 'forward') })
       items.push({ icon: '↻', label: 'Recharger', hint: keys('R', !reloadSwap), onSelect: () => act(m.id, 'reload') })
     }
+    if (m.extensions?.length) {
+      section('Extensions')
+      for (const x of m.extensions)
+        items.push({
+          label: `${'\u2003'.repeat(x.depth)}${x.label}`,
+          disabled: !x.enabled,
+          onSelect: () => void desktop?.extensions?.({ action: 'menu', key: x.key }),
+        })
+    }
     const from = fromGuest(m.id)
     // x / y d'Electron : déjà dans la fenêtre (pas dans la webview).
     menus.openMenu({
@@ -2751,6 +2761,7 @@ export default function App() {
       {focus ? <div className="topbar-hot" aria-hidden="true" /> : null}
       <TopBar
         site={view.startsWith('x:')}
+        extensions={view.startsWith('x:') && !split ? <ExtensionBar view={view} guests={guestTab} /> : null}
         focus={view.startsWith('x:') || !!split ? { on: focus, toggle: toggleFocus } : undefined}
         unread={(() => {
           // Barres masquées : les compteurs des sites ne se voient plus nulle part (issue #130).

@@ -12,6 +12,10 @@
     "dist:mac": "electron-builder --mac --arm64 --x64 --publish never",
     "dist:win": "electron-builder --win --x64 --publish never"
   },
+  "dependencies": {
+    "electron-chrome-extensions": "4.10.0",
+    "electron-chrome-web-store": "0.13.0"
+  },
   "devDependencies": {
     "electron": "44.9.1",
     "electron-builder": "26.18.0"

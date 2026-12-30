@@ -176,7 +176,10 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 
 1. **Zéro dépendance au runtime** : Node seul côté serveur (`server/`, TypeScript « effaçable » : lancé
    tel quel en dev, compilé par `tsc` pour l'appli), React seul côté front, Electron seul pour l'appli
-   (`desktop/`, sans paquet npm à l'exécution). Rien du serveur ni du front ne dépend d'Electron : la page
+   (`desktop/`). **Exception, acceptée par l'utilisateur (#203)** : la coquille embarque `electron-chrome-extensions`
+   et `electron-chrome-web-store` (MIT, versions exactes dans `desktop/package.json`, lockfile suivi), parce
+   qu'installer et faire marcher des extensions du Chrome Web Store ne se réécrit pas soi-même ; chargés par
+   `extensions.js` seulement, et seulement quand on s'en sert. Aucune autre sans le même accord. Rien du serveur ni du front ne dépend d'Electron : la page
    marche aussi dans un navigateur (dev, ou « Accès depuis le navigateur »).
 2. **L'onglet Local n'écrit et n'exécute rien.** `gitread.ts` ne fait que des lectures (`readFileSync`,
    `readSync`, `lstat`), sans sous-processus ni commande git (même `git status` écrit). Les commandes
@@ -290,12 +293,22 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   doit savoir qu'une appli ancienne ne l'a pas. UA sans « Electron » : sinon Google refuse sa page de connexion.
 - Comptes : `tab.session` = id de `tabSessions` ; partition `persist:homedash-tabs-<id>` (renommer ne
   déconnecte pas). Compte supprimé = `sessionOf()` vide = connexion commune.
-- Extensions (#132) : dossiers dans `desktop.json` (`extensions`, chemins de la machine : jamais dans `config.json`),
-  chargées par `loadExtensions()` dans chaque session de sites (jamais celle de homedash), avant la page au démarrage
-  (`extensionsReady()`, 3 s au plus). Electron 44 : `storage.sync` existe mais échoue à l'appel ; pas de
-  `permissions` ni `contextMenus`. Popup ou page d'options : ⚙ dans Réglages, `openExtSettings()` (fenêtre sans Node,
-  session commune `PARTITION`, navigation bornée à l'extension, mot `extension-settings`). Jamais
-  `enablePreferredSizeMode` : sous Electron 44 la fenêtre ne chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante).
+- Extensions (#132, #203) : tout est dans `desktop/extensions.js`. Du Store seulement (`<profil>/Extensions/<id>/
+  <version>_0`) ; l'ajout d'un dossier est retiré, la clé `extensions` de `desktop.json` n'est plus lue. Chargées dans
+  chaque session de sites, **jamais** celle de homedash, avant la page au démarrage (`ready()`, 3 s au plus). Pièges :
+  - `electron-chrome-web-store` vérifie l'origine par « commence par » : son préchargement ne va que sur la session
+    `persist:homedash-store`, fenêtre verrouillée sur le Store. Jamais sur une session de sites. Son `autoUpdate` efface
+    le dossier sous les autres sessions : laissé coupé, `update()` recharge tout.
+  - Electron n'émet pas `runtime.onInstalled` et oublie les `contextMenus` au redémarrage : `extension-worker-preload.js`.
+  - Le préchargement de la bibliothèque laisse un objet `electron` dans le service worker d'un **site** :
+    `extension-site-worker-preload.js` (enregistré avant) l'en empêche ; « Unable to load preload script » au journal est
+    alors attendu.
+  - L'appli utilise `webRequest` : les `chrome.webRequest` des extensions ne reçoivent rien. `storage.sync` échoue dans
+    un content script. `chrome.cookies` de la bibliothèque ne vérifie pas la permission.
+  - Jamais `enablePreferredSizeMode` (la `PopupView` de la bibliothèque comprise) : sous Electron 44 la fenêtre ne
+    chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante). Sous
+    Linux, un 2e lancement donne une page blanche (service worker de la page, déjà avant #203) : effacer
+    `<profil>/Service Worker` entre deux essais.
 - Icônes de Mes sites : `SiteIcon` (recadrage canvas) via `/api/favicon?host=` ; le serveur ne
   contacte que le service de favicons, ou le site lui-même s'il est un onglet de la config. Jamais une
   adresse venue de la page.

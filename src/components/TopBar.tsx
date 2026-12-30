@@ -28,6 +28,8 @@ type Props = {
   unread?: React.ReactNode
   /** Site affiché : le bouton du mode focus (issue #144). */
   focus?: { on: boolean; toggle: () => void }
+  /** Site affiché : les icônes de ses extensions (#203). */
+  extensions?: React.ReactNode
 }
 
 /** Où CustomTabView place l'en-tête du site affiché (une rangée de moins). */
@@ -61,6 +63,7 @@ export default function TopBar({
   site = false,
   unread,
   focus,
+  extensions,
 }: Props) {
   const now = useClock(showClock)
   const barRef = useRef<HTMLElement>(null)
@@ -128,6 +131,7 @@ export default function TopBar({
             <em>{date}</em>
           </div>
         ) : null}
+        {extensions}
         {focus ? (
           <button
             className={`icon-btn focus-btn${focus.on ? ' is-on' : ''}`}

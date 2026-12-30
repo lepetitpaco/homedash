@@ -38,7 +38,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { id: 'accounts', icon: '👤', label: 'Mes sites › Comptes', section: 'set-tabs', keywords: 'comptes plusieurs connexion session profil' },
   { id: 'folders', icon: '📁', label: 'Mes sites › Dossiers', section: 'set-tabs', keywords: 'dossiers ranger grouper' },
   { id: 'docker', icon: '🐳', label: 'Mes sites › Docker', section: 'set-tabs:docker', keywords: 'docker containers compose ports' },
-  { id: 'extensions', icon: '🧩', label: 'Mes sites › Extensions', section: 'set-tabs:extensions', keywords: 'extensions navigateur chrome content script bc layout anilist manifest' },
+  { id: 'extensions', icon: '🧩', label: 'Mes sites › Extensions', section: 'set-tabs:extensions', keywords: 'extensions navigateur chrome web store installer icône popup content script' },
   { id: 'bars', icon: '🧭', label: 'Barres et onglets', section: 'set-bars', keywords: 'disposition barre gauche onglets en haut pastilles soulignés masquer cacher taille icônes' },
   { id: 'display', icon: '🎛', label: 'Affichage', section: 'set-display', keywords: 'largeur page centrée colonnes densité tuiles horloge voyants écran icônes des sites favicons pour commencer' },
   { id: 'split', icon: '◫', label: 'Vue scindée', section: 'set-split', keywords: 'scindée côte à côte plusieurs sites double écran multi-fenêtre messagerie flux copie classic scroll son clavier azerty qwerty mixage pause vidéos défilement synchronisé molette actions par site vue enregistrée ajouter une vue scindée modifier la vue' },
