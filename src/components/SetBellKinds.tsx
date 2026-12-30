@@ -2,12 +2,13 @@ import { BELL_FAMILIES, BELL_LEVELS, levelOf, type BellLevel, type BellPrefs } f
 
 /**
  * Réglages → Notifications → « Ce qui compte dans la cloche » (issue #131) : un choix par type,
- * comme les réglages par canal de Slack. Défaut : tout compte, comme avant.
+ * comme les réglages par canal de Slack. Défaut : tout, sauf les commentaires (discrets). Une famille d'activité seule (#204) n'est jamais comptée :
+ * son premier choix dit « Notifier » (même valeur enregistrée).
  */
 export default function SetBellKinds({ prefs, onChange }: { prefs: BellPrefs; onChange: (next: BellPrefs) => void }) {
-  const set = (fam: string, level: BellLevel) => {
+  const set = (fam: string, level: BellLevel, def: BellLevel) => {
     const next: Record<string, BellLevel> = { ...prefs }
-    if (level === 'notify') delete next[fam]
+    if (level === def) delete next[fam]
     else next[fam] = level
     onChange(next as BellPrefs)
   }
@@ -28,10 +29,10 @@ export default function SetBellKinds({ prefs, onChange }: { prefs: BellPrefs; on
                 role="radio"
                 aria-checked={cur === l.id}
                 className={cur === l.id ? 'is-on' : ''}
-                title={l.title}
-                onClick={() => set(f.id, l.id)}
+                title={l.id === 'notify' && !f.todo ? 'Dans l’activité, jamais compté ; en notification du bureau si elles sont actives' : l.title}
+                onClick={() => set(f.id, l.id, f.def ?? 'notify')}
               >
-                {l.label}
+                {l.id === 'notify' && !f.todo ? 'Notifier' : l.label}
               </button>
             ))}
           </span>,

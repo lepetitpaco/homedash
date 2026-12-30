@@ -22,6 +22,7 @@ import { BC_LINK, CannotWrite, setIssueSources, setRepoGone, TR_LINK } from './g
 import { escape } from './html.ts'
 import * as localfile from './localfile.ts'
 import * as localgit from './localgit.ts'
+import * as todo from './todo.ts'
 import * as perflog from './perflog.ts'
 import * as perfreport from './perfreport.ts'
 import * as store from './store.ts'
@@ -491,7 +492,8 @@ async function apiGet(req: Req): Promise<Res> {
     // `since` = dernier seq connu du client.
     const since = q(req, 'since') || ''
     const limit = q(req, 'limit') || ''
-    return json(events.payload(/^\d+$/.test(since) ? Number(since) : null, /^\d+$/.test(limit) ? Number(limit) : events.MAX))
+    const journal = events.payload(/^\d+$/.test(since) ? Number(since) : null, /^\d+$/.test(limit) ? Number(limit) : events.MAX)
+    return json({ ...journal, todo: todo.list(), todoErrors: todo.errors() })
   }
   if (p === '/api/perf') return json(perflog.usage())
   if (p === '/api/perf/report') {

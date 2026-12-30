@@ -5,7 +5,7 @@
       "kind": "ci",
       "level": "bad",
       "source": "github",
-      "title": "✗ CI fail — api #142",
+      "title": "✗ CI en échec — api #142",
       "body": "tests : 2 échecs dans orders/",
       "repo": "api",
       "url": "https://github.com/",
