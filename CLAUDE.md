@@ -291,7 +291,7 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 - Elle embarque tout (2.0) : `server.js` lance `server/host.js` dans un utilityProcess, et intercepte
   `http://localhost:7777` dans ses sessions (`protocol.handle('http')`) : **aucun port ouvert**, et la page
   garde son origine de toujours (localStorage, connexions, contexte sûr pour notifications et
-  presse-papiers). Les sessions des sites ne reçoivent rien ; les fichiers de Mes sites ont la leur (`persist:homedash-files`, `GET /api/file` seulement). Mode dev : `HOMEDASH_URL`
+  presse-papiers). Les sessions des sites ne sont **jamais** interceptées (`webRequest` y annule tout ce qui vise homedash) ; les fichiers de Mes sites ont la leur (`persist:homedash-files`, qui affiche `GET /api/file` et rien d'autre). Mode dev : `HOMEDASH_URL`
   (ou `devUrl` dans desktop.json) charge une autre adresse, le serveur intégré ne démarre pas.
 - Données : `<userData>/data` (`app.getPath('userData')`, dossier `homedash` : même que la 1.x, donc
   sessions des sites gardées). `HOMEDASH_PROFILE=/dossier` : profil à part (tests).
@@ -323,9 +323,18 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   - **Sécurité, à ne pas défaire** (règles pures et testées dans `extension-rules.js`) : aucune extension ne tourne
     dans la session du Store (`storeShim`) ; `chrome.management.uninstall` est le nôtre (celui de la bibliothèque fait
     `rm -r` sur l'id reçu) ; les appels `chrome.*` sont comparés à l'appelant réel (`guardCalls`) ; téléchargements en
-    https chez Google ; seuls les dossiers `<version>_0`. Les sessions de sites ne reçoivent rien de homedash (ni
-    l'adresse interne, ni le port du dev ou de l'accès navigateur) ; les fichiers de Mes sites vont dans
-    `persist:homedash-files`, sans extension. Ne jamais charger d'extension dans cette session ni dans celle de la page.
+    https chez Google ; seuls les dossiers `<version>_0`. Les sessions de sites : `webRequest`
+    annule tout ce qui vise le serveur (toute la boucle locale, `*.localhost` compris, ports 7777, 24000, accès
+    navigateur). **Jamais de `protocol.handle` sur elles** : son `net.fetch` suit les redirections hors de
+    `webRequest` et sans CORS (un site lisait alors n'importe quel service local). Les fichiers de Mes sites vont
+    dans `persist:homedash-files`, sans extension : ils s'affichent, mais aucun script n'en lit d'autres
+    (`isFileView` ; ni `fetch`, ni image ou feuille de style chargée depuis une page locale : `protocol.handle` n'a ni
+    `Origin` ni CORS, une image se lisait au pixel ; un son ou une vidéo seulement pour son propre lecteur, WebAudio le lisait), et les adresses `http://` extérieures n'y chargent pas (une page locale qui en dépend l'affiche
+    sans). Ne jamais charger d'extension dans cette session ni dans celle de la page.
+  - Les fenêtres d'extension : la partie `webNavigation` de la bibliothèque y faisait planter le rendu à la fin du
+    chargement (fenêtre figée) : `keepWindowsAlive` la retire. La première navigation d'une session dont les
+    extensions se chargent encore se fige aussi : `main.js` la relance (`firstSrc`). Seule la popup de l'icône est
+    une fenêtre enfant de homedash ; sans geste, seule la session commune ouvre une page d'extension (accueil).
   - Electron n'émet pas `runtime.onInstalled` et oublie les `contextMenus` au redémarrage : `extension-worker-preload.js`.
   - Le préchargement de la bibliothèque laisse un objet `electron` dans le service worker d'un **site** :
     `extension-site-worker-preload.js` (enregistré avant) l'en empêche ; « Unable to load preload script » au journal est

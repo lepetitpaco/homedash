@@ -64,8 +64,8 @@ desktop/                  l'appli (Electron)
   site-adapters.js        vue scindée (annonce `split-pass` avant une touche, pause des vidéos, molette synchronisée) : touche native ou clic par site (X, TikTok, Instagram) ; le seul fichier à
                           reprendre quand un de ces sites change ses pages
   session-keep.js         avant de quitter : cookies de session datés (90 jours) et stockage des sites écrit sur disque
-  server.js               lance le serveur, intercepte http://localhost:7777 (sessions des sites :
-                          rien ; la session des fichiers de Mes sites, GET /api/file)
+  server.js               lance le serveur, intercepte http://localhost:7777 (page homedash, et session
+                          des fichiers de Mes sites ; jamais les sessions des sites)
   updater.js              mise à jour par la dernière Release (sha512 vérifié, données sauvegardées, journal Windows)
   cpumeter.js             CPU par processus pour le journal de performance (une moyenne par lecteur), sans Electron
   assemble.sh             assemble desktop/app/ (coquille + server/ + public/ + CHANGELOG, GUIDE)

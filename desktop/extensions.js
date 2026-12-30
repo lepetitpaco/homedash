@@ -140,10 +140,11 @@ module.exports = function createExtensions(host) {
       },
       createWindow: async (details) => openFromExtension(s, Array.isArray(details.url) ? details.url[0] : details.url),
       // Seules les fenêtres d'extension se ferment : jamais celle de homedash, ni un site.
-      removeTab: (_tab, w) => w && [...windows.values()].includes(w) && w.close(),
-      removeWindow: (w) => [...windows.values()].includes(w) && w.close(),
+      removeTab: (_tab, w) => isExtensionWindow(w) && !w.isDestroyed() && w.close(),
+      removeWindow: (w) => isExtensionWindow(w) && !w.isDestroyed() && w.close(),
     })
     guardCalls(s, api)
+    keepWindowsAlive(api)
     apis.set(s, api)
     preload('homedash-extension-worker', 'extension-worker-preload.js')
     // Compteur ou icône changé : la barre du haut de la page se relit.
@@ -180,6 +181,26 @@ module.exports = function createExtensions(host) {
       // `cookies.onChanged` livre les valeurs : même permission que `chrome.cookies`.
       if (String(name).startsWith('cookies.') && !permissions(id)?.includes('cookies')) return
       return listen(listener, id, name)
+    }
+  }
+
+  const isExtensionWindow = (w) => !!w && [...windows.values()].includes(w)
+
+  /**
+   * Une page ouverte par `tabs.create` devient un « onglet » de la bibliothèque : à la fin du chargement, sa
+   * partie `webNavigation` faisait planter le rendu (fenêtre figée, muette ; reproduit avec Ghostery, dont
+   * l'accueil revenait alors à chaque démarrage). Cet écouteur-là est retiré pour les fenêtres d'extension.
+   */
+  function keepWindowsAlive(api) {
+    const store = api.ctx?.store
+    if (typeof store?.addTab !== 'function') throw new Error('electron-chrome-extensions a changé')
+    const add = store.addTab.bind(store)
+    const EVENT = 'did-frame-finish-load'
+    store.addTab = (tab, w) => {
+      if (!isExtensionWindow(w)) return add(tab, w)
+      const before = new Set(tab.listeners(EVENT))
+      add(tab, w)
+      for (const listener of tab.listeners(EVENT)) if (!before.has(listener)) tab.removeListener(EVENT, listener)
     }
   }
 
@@ -500,7 +521,8 @@ module.exports = function createExtensions(host) {
       minHeight: 200,
       show: false,
       title: name,
-      parent: host.win() ?? undefined,
+      // Seule la popup de l'icône reste au-dessus de homedash ; une page (options, accueil) est une fenêtre à part.
+      parent: (transient && host.win()) || undefined,
       autoHideMenuBar: true,
       webPreferences: { session: session.fromPartition(partition), sandbox: true, contextIsolation: true, nodeIntegration: false },
     })
@@ -548,12 +570,16 @@ module.exports = function createExtensions(host) {
     return w
   }
 
-  /** `chrome.tabs.create` / `windows.create` : sa propre page dans une fenêtre ; le web seulement après un geste. */
+  /**
+   * `chrome.tabs.create` / `windows.create` : sa propre page dans une fenêtre ; le web seulement après un geste. Sans
+   * geste, ses pages ne s'ouvrent que depuis la session commune : sinon chaque compte ouvrirait son propre accueil.
+   */
   function openFromExtension(s, url) {
     const own = /^chrome-extension:\/\/([a-p]{32})\//.exec(String(url || ''))
     const partition = [...loaded.keys()].find((p) => session.fromPartition(p) === s)
-    if (own && partition) return openWindow(partition, own[1], url, s.extensions.getExtension(own[1])?.name || 'Extension', false)
-    if (isWeb(String(url || '')) && Date.now() - gesture < 8000) void shell.openExternal(url)
+    const asked = Date.now() - gesture < 8000
+    if (own && partition && (asked || partition === host.sitePartition)) return openWindow(partition, own[1], url, s.extensions.getExtension(own[1])?.name || 'Extension', false)
+    if (isWeb(String(url || '')) && asked) void shell.openExternal(url)
     // La bibliothèque attend un onglet : homedash n'en crée pas pour une extension.
     throw new Error("homedash n'ouvre pas d'onglet pour une extension")
   }

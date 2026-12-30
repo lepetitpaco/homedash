@@ -102,7 +102,33 @@ function isFileUrl(url, home) {
   }
 }
 
-const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]', 'host.docker.internal', '0.0.0.0']
+/** Types de requête par lesquels un fichier s'affiche : une navigation ou un lecteur, ni `fetch`, ni balise. */
+const SHOWS_FILE = new Set(['mainFrame', 'subFrame', 'media', 'object'])
+const MEDIA_FILE = /\.(mp4|webm|mov|mp3|wav|ogg|m4a)$/i
+
+/**
+ * La session des fichiers de Mes sites : un fichier s'affiche, mais le script d'une page HTML locale ne lit pas les
+ * autres. `webRequest` donne `resourceType` ; `protocol.handle` n'a ni type, ni `Origin`, ni `Sec-Fetch-*`, et
+ * Chromium n'y applique pas le CORS (une image `crossorigin` se lisait au pixel) : seuls passent une navigation (son
+ * `Accept` demande du HTML, ce qu'une balise ne peut pas imiter) et le lecteur d'une vidéo ou d'un son.
+ */
+function isFileView({ url, method, resourceType, accept, frame }, home) {
+  if (method !== 'GET' || !isFileUrl(url, home)) return false
+  // Un son ou une vidéo ne va qu'à son propre lecteur : depuis une autre page, WebAudio le lirait.
+  if (resourceType === 'media') return URL.canParse(frame) && new URL(frame).href === new URL(url).href
+  if (resourceType !== undefined) return SHOWS_FILE.has(resourceType)
+  if (String(accept).includes('text/html')) return true
+  return accept === '*/*' && MEDIA_FILE.test(new URL(url).searchParams.get('path') || '')
+}
+
+/** Un nom ou une adresse qui désigne cette machine (`URL` a déjà normalisé `127.1`, `2130706433`…). */
+function isLocalHost(hostname) {
+  const h = hostname.toLowerCase().replace(/\.+$/, '')
+  if (h === 'localhost' || h.endsWith('.localhost') || h === 'host.docker.internal') return true
+  if (/^127(\.\d{1,3}){3}$/.test(h) || h === '0.0.0.0') return true
+  // IPv6 : boucle, « toutes », et les IPv4 de boucle écrites en IPv6 (`::ffff:127.x` devient `::ffff:7fxx:xxxx`)
+  return h === '[::1]' || h === '[::]' || /^\[::ffff:(7f[0-9a-f]{2}:[0-9a-f]{1,4}|0:0)\]$/.test(h)
+}
 
 /** Une adresse sous laquelle le serveur de homedash répondrait sur le réseau : interdite aux sessions de sites. */
 function isHomedashServer(url, ports, extraHosts = '') {
@@ -110,12 +136,11 @@ function isHomedashServer(url, ports, extraHosts = '') {
     const u = new URL(url)
     const port = u.port || (u.protocol === 'https:' || u.protocol === 'wss:' ? '443' : '80')
     if (!ports.map(String).includes(port)) return false
-    const host = u.hostname.toLowerCase().replace(/\.$/, '')
     const extra = String(extraHosts).split(',').map((h) => h.trim().toLowerCase())
-    return LOCAL_HOSTS.includes(host) || extra.includes(host)
+    return isLocalHost(u.hostname) || extra.includes(u.hostname.toLowerCase().replace(/\.+$/, ''))
   } catch {
     return false
   }
 }
 
-module.exports = { STORE_ORIGIN, allowedExtensionUrl, callerId, googleOnly, isFileUrl, isGoogleHttps, isHomedashServer, isStoreId, latestVersion, refusedCall, storeId }
+module.exports = { STORE_ORIGIN, allowedExtensionUrl, callerId, googleOnly, isFileUrl, isFileView, isGoogleHttps, isHomedashServer, isStoreId, latestVersion, refusedCall, storeId }
