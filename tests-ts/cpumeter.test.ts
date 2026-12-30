@@ -26,6 +26,19 @@ describe('CPU des processus (journal de performance)', () => {
     expect(read([proc(1, 5, 50_000)], 100_000).get(1)).toBeCloseTo(10)
     expect(read([proc(2, 3, 190_000)], 200_000).get(2)).toBeCloseTo(3)
   })
+  it('veille : la moyenne diluée est écartée, la suivante est juste', () => {
+    const read = cpuMeter(1, 450_000)
+    read([proc(1, 10)], 100_000)
+    expect(read([proc(1, 40)], 4_000_000)).toBeNull()
+    expect(read([proc(1, 70)], 4_300_000).get(1)).toBeCloseTo(10)
+  })
+  it('repères reposés au réveil ; pas de moyenne sur deux lectures coup sur coup', () => {
+    const read = cpuMeter(1, 450_000)
+    read([proc(1, 10)], 100_000)
+    read.rebase([proc(1, 40)], 4_000_000)
+    expect(read([proc(1, 41)], 4_000_010)).toBeNull()
+    expect(read([proc(1, 70)], 4_300_000).get(1)).toBeCloseTo(10)
+  })
   it('un pid repris par un autre processus repart de zéro', () => {
     const read = cpuMeter(1)
     read([proc(1, 500, 0)], 100_000)

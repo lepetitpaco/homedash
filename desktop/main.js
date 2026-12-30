@@ -13,7 +13,7 @@
  * soumis à aucun refus. La page détecte l'appli (`window.homedashDesktop`,
  * posé par preload.js) et choisit seule webview ou iframe.
  */
-const { app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, nativeImage, session, shell, ipcMain, webContents } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, nativeImage, session, shell, ipcMain, webContents, powerMonitor } = require('electron')
 const { execFile, execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
@@ -1497,8 +1497,10 @@ ipcMain.on('homedash:notif-settings', (e) => {
 const PERF_EVERY = 5 * 60 * 1000
 // Un lecteur par usage : chacun sa propre fenêtre de mesure (cpumeter.js).
 const CORES = require('node:os').cpus().length || 1
-const sampleCpu = cpuMeter(CORES)
-const spikeCpu = cpuMeter(CORES)
+const sampleCpu = cpuMeter(CORES, PERF_EVERY * 1.5)
+const spikeCpu = cpuMeter(CORES, 60 * 1000)
+// Fenêtre cachée ou montrée depuis le dernier relevé : sa moyenne n'est ni « visible » ni « cachée ».
+let stateChanged = false
 const r1 = (x) => Math.round(x * 10) / 10
 
 function postPerf(record) {
@@ -1508,11 +1510,13 @@ function postPerf(record) {
 async function perfSample(kind = 'sample', extra = {}, usage = null) {
   if (!win || win.isDestroyed()) return
   const metrics = app.getAppMetrics()
-  const use = usage || sampleCpu(metrics) // un pic garde les 30 s du guetteur
-  const share = (m) => use.get(m.pid) || 0
+  const use = usage || sampleCpu(metrics) // un pic garde les 30 s du guetteur ; null : pas de mesure (réveil)
+  const share = (m) => use?.get(m.pid) || 0
+  const mixed = stateChanged
+  if (!usage) stateChanged = false
   const byPid = new Map(metrics.map((m) => [m.pid, m]))
   const mb = (m) => (m ? Math.round(m.memory.workingSetSize / 1024) : null) // Ko → Mo
-  const cpu = (m) => (m ? r1(share(m)) : null)
+  const cpu = (m) => (m && use ? r1(share(m)) : null)
   // Nom et compte de chaque onglet : la page les connaît (webview → onglet).
   let names = {}
   try {
@@ -1552,8 +1556,8 @@ async function perfSample(kind = 'sample', extra = {}, usage = null) {
     kind,
     ...extra,
     total_mb: metrics.reduce((s, m) => s + mb(m), 0),
-    cpu: r1(metrics.reduce((s, m) => s + share(m), 0)),
-    cpu_by: cpuBy,
+    ...(use ? { cpu: r1(metrics.reduce((s, m) => s + share(m), 0)), cpu_by: cpuBy } : {}),
+    ...(mixed ? { mixed: true } : {}),
     procs: metrics.length,
     page_mb: mb(byPid.get(win.webContents.getOSProcessId())),
     main_mb: byType('Browser'),
@@ -1572,7 +1576,7 @@ function watchSpikes() {
   const metrics = app.getAppMetrics()
   const total = metrics.reduce((s, m) => s + m.memory.workingSetSize / 1024, 0)
   const use = spikeCpu(metrics)
-  const cpu = metrics.reduce((s, m) => s + (use.get(m.pid) || 0), 0)
+  const cpu = metrics.reduce((s, m) => s + (use?.get(m.pid) || 0), 0)
   const grew = lastTotal ? total - lastTotal : 0
   lastTotal = total
   if ((cpu < 80 && grew < 400) || Date.now() - lastSpike < 5 * 60 * 1000) return
@@ -1682,6 +1686,14 @@ if (!app.requestSingleInstanceLock()) {
     postPerf({ kind: 'event', event: 'start', version: app.getVersion(), electron: process.versions.electron })
     win.on('hide', () => postPerf({ kind: 'event', event: 'hide' }))
     win.on('show', () => postPerf({ kind: 'event', event: 'show' }))
+    for (const e of ['hide', 'show', 'minimize', 'restore']) win.on(e, () => (stateChanged = true))
+    // Au réveil, les moyennes repartent de maintenant : la veille les diluerait.
+    powerMonitor.on('resume', () => {
+      const metrics = app.getAppMetrics()
+      sampleCpu.rebase(metrics)
+      spikeCpu.rebase(metrics)
+      stateChanged = false
+    })
     setTimeout(() => perfSample(), 60 * 1000) // une première mesure, le temps que tout charge
     setInterval(() => perfSample(), PERF_EVERY)
     setInterval(watchSpikes, 30 * 1000)

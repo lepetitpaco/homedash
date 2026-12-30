@@ -212,6 +212,11 @@ describe('contrôle de mise à jour', () => {
     expect(updates.payload().error).toBe(null)
     expect(errlog.listing().length).toBe(before)
   })
+  it('page d’erreur en HTML : le code HTTP est gardé', async () => {
+    updates.setOpen(async () => new Response('<html>', { status: 502 }))
+    await updates.check()
+    expect(errlog.listing()[0].detail).toContain('GitHub 502')
+  })
   it('toujours injoignable : dit et journalisé une fois ; un refus n’est pas réessayé', async () => {
     let calls = 0
     updates.setOpen(async () => {
@@ -248,14 +253,18 @@ describe('journal de performance', () => {
   })
   it('CPU par processus, fenêtre visible et cachée ; les mesures sans détail ne comptent pas', () => {
     perflog.configure(true)
+    perflog.clear()
     const sample = (visible: boolean, cpu: number, cpu_by?: object) => perflog.append('app', { kind: 'sample', cpu, visible, cpu_by, tabs: [] })
     sample(true, 90)
     sample(true, 10, { gpu: 4, sites: 6 })
     sample(false, 20, { main: 20 })
+    perflog.append('app', { kind: 'sample', cpu: 60, cpu_by: { main: 60 }, visible: false, mixed: true, tabs: [] })
     const [day] = perfreport.report(perflog.perfDir(), 1)
+    expect(day.app.cpu).toBe(30) // 10, 20 et 60 ; la mesure à 90, sans détail, ne compte pas
+    expect(day.app.cpu_peak).toBe(60)
     expect(day.app.cpu_detail.visible?.cpu).toBe(10)
     expect(day.app.cpu_detail.hidden?.by.find((x) => x.kind === 'appli')?.cpu).toBe(20)
-    expect(perfreport.text([day])).toContain('CPU fenêtre visible : 10 % (1 mesures) — affichage 4, sites 6')
+    expect(perfreport.text([day])).toContain('CPU fenêtre visible : 10 % (1 mesure) — affichage 4, sites 6')
     perflog.configure(false)
   })
   it('les routes sont comptées sans leurs valeurs', () => {

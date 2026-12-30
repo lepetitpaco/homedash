@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { shown } from '../lib/errors'
 
-type Tab = { tab: string; mb: number; peak_mb: number; cpu: number; seen: number; load_s: number | null; loads: number }
-type Spike = { at: string; reason: string; grew_mb: number; total_mb: number; cpu: number; tabs: { tab: string; mb: number }[]; before: string[] }
+type Tab = { tab: string; mb: number; peak_mb: number; cpu: number | null; seen: number; load_s: number | null; loads: number }
+type Spike = { at: string; reason: string; grew_mb: number; total_mb: number; cpu: number | null; tabs: { tab: string; mb: number }[]; before: string[] }
 type Cpu = { n: number; cpu: number; by: { kind: string; cpu: number }[] } | null
 type Day = {
   day: string
@@ -18,7 +18,7 @@ type Day = {
     slow: { at: string; op: string; took_s: number }[]
     asleep?: { at: string; op: string; took_s: number }[]
   }
-  app: { samples: number; mem_mb: number; mem_peak_mb: number; cpu: number; cpu_peak: number; tabs: Tab[]; spikes: Spike[]; cpu_detail?: { visible: Cpu; hidden: Cpu } }
+  app: { samples: number; mem_mb: number; mem_peak_mb: number; cpu: number | null; cpu_peak: number | null; tabs: Tab[]; spikes: Spike[]; cpu_detail?: { visible: Cpu; hidden: Cpu } }
 }
 
 const OPS: Record<string, string> = { github: 'GitHub', local: 'Local', basecamp: 'Basecamp', config: 'Réglages' }
@@ -93,7 +93,7 @@ export default function PerfLog() {
             <>
               <span className="perf-big">{n(d.app.mem_mb)} Mo</span>
               <small>
-                de mémoire en moyenne (pic {n(d.app.mem_peak_mb)} Mo), CPU {d.app.cpu} %, {d.app.tabs.length} sites
+                de mémoire en moyenne (pic {n(d.app.mem_peak_mb)} Mo){d.app.cpu === null ? '' : `, CPU ${d.app.cpu} %`}, {d.app.tabs.length} sites
               </small>
             </>
           ) : (
@@ -179,7 +179,7 @@ export default function PerfLog() {
                   <td>{t.tab}</td>
                   <td>{n(t.mb)} Mo</td>
                   <td>{n(t.peak_mb)} Mo</td>
-                  <td>{t.cpu} %</td>
+                  <td>{t.cpu === null ? '—' : `${t.cpu} %`}</td>
                   <td>{t.load_s !== null ? `${t.load_s} s` : '—'}</td>
                 </tr>
               ))}
@@ -195,7 +195,7 @@ export default function PerfLog() {
           <ul className="perf-list">
             {d.app.spikes.map((s, i) => (
               <li key={i}>
-                <strong>{s.at}</strong> · {n(s.total_mb)} Mo (+{n(s.grew_mb)}), CPU {s.cpu} % — surtout{' '}
+                <strong>{s.at}</strong> · {n(s.total_mb)} Mo (+{n(s.grew_mb)}){s.cpu === null ? '' : `, CPU ${s.cpu} %`} — surtout{' '}
                 {s.tabs.map((t) => `${t.tab} ${t.mb} Mo`).join(', ')}
                 {s.before.length ? <small> · juste avant : {s.before.slice(-5).join(', ')}</small> : null}
               </li>

@@ -8,14 +8,21 @@
  * lecteur garde donc ses propres repères sur le temps CPU cumulé.
  */
 
+/** En deçà, une moyenne ne veut rien dire (deux lectures coup sur coup). */
+const MIN_SPAN = 5000
+
 /**
  * `read(metrics)` rend pid → % de la machine (comme percentCPUUsage : divisé par
  * le nombre de cœurs), en moyenne depuis la lecture précédente de CE lecteur.
+ *
+ * `maxGap` (ms) : au-delà, la machine a dormi entre les deux lectures et la
+ * moyenne serait diluée : `read` repart de là et rend `null`. `read.rebase()`
+ * repose les repères au réveil.
  */
-function cpuMeter(cores) {
+function cpuMeter(cores, maxGap = Infinity) {
   let seen = new Map()
   let readAt = 0
-  return function read(metrics, now = Date.now()) {
+  function measure(metrics, now) {
     const next = new Map()
     const out = new Map()
     for (const m of metrics) {
@@ -38,6 +45,14 @@ function cpuMeter(cores) {
     readAt = now
     return out
   }
+  function read(metrics, now = Date.now()) {
+    if (readAt && now - readAt < MIN_SPAN) return null // repères gardés
+    const slept = readAt && now - readAt > maxGap
+    const out = measure(metrics, now)
+    return slept ? null : out
+  }
+  read.rebase = (metrics, now = Date.now()) => void measure(metrics, now)
+  return read
 }
 
 /**

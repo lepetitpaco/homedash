@@ -137,7 +137,12 @@ async function api(p: string): Promise<[number, any]> {
   try {
     const res = await open(`https://api.github.com${p}`, { headers })
     const text = await res.text()
-    return [res.status, text ? JSON.parse(text) : null]
+    try {
+      return [res.status, text ? JSON.parse(text) : null]
+    } catch {
+      // Page d'erreur en HTML (502…) : le code HTTP reste vrai.
+      return [res.status, null]
+    }
   } catch (e) {
     return [0, { message: String((e as Error).message || e) }]
   }
@@ -158,7 +163,7 @@ export async function check(retry: number[] = []): Promise<void> {
   let [st, rel] = await api(`/repos/${REPO}/releases/latest`)
   for (const wait of retry) {
     if (!transient(st)) break
-    await new Promise((r) => setTimeout(r, wait))
+    await new Promise((r) => setTimeout(r, wait).unref())
     ;[st, rel] = await api(`/repos/${REPO}/releases/latest`)
   }
   if (st === 404) {
