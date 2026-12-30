@@ -206,6 +206,18 @@ describe('journal de performance', () => {
     expect(() => perflog.append('autre', {})).toThrow('refusée')
     perflog.configure(false)
   })
+  it('CPU par processus, fenêtre visible et cachée ; les mesures sans détail ne comptent pas', () => {
+    perflog.configure(true)
+    const sample = (visible: boolean, cpu: number, cpu_by?: object) => perflog.append('app', { kind: 'sample', cpu, visible, cpu_by, tabs: [] })
+    sample(true, 90)
+    sample(true, 10, { gpu: 4, sites: 6 })
+    sample(false, 20, { main: 20 })
+    const [day] = perfreport.report(perflog.perfDir(), 1)
+    expect(day.app.cpu_detail.visible?.cpu).toBe(10)
+    expect(day.app.cpu_detail.hidden?.by.find((x) => x.kind === 'appli')?.cpu).toBe(20)
+    expect(perfreport.text([day])).toContain('CPU fenêtre visible : 10 % (1 mesures) — affichage 4, sites 6')
+    perflog.configure(false)
+  })
   it('les routes sont comptées sans leurs valeurs', () => {
     expect(perflog.route('/api/github/user/ada?x=1')).toBe('/api/github/user/*')
     expect(perflog.route('/index.html')).toBe('(page)')

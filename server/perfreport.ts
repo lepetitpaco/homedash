@@ -87,6 +87,36 @@ function server(rows: Row[]) {
   }
 }
 
+/** Familles de processus (desktop/cpumeter.js), dans l'ordre d'affichage. */
+const KINDS: [string, string][] = [
+  ['main', 'appli'],
+  ['gpu', 'affichage'],
+  ['server', 'serveur'],
+  ['page', 'page homedash'],
+  ['sites', 'sites'],
+  ['frames', 'cadres et extensions'],
+  ['utility', 'réseau, son, vidéo'],
+  ['other', 'autres'],
+]
+
+/**
+ * CPU par famille, fenêtre visible ou cachée. Seules les mesures qui ont le
+ * détail comptent : celles d'avant ne couvraient que quelques secondes (#202).
+ */
+function cpuDetail(samples: Row[]) {
+  const part = (visible: boolean) => {
+    const rs = samples.filter((s) => s.cpu_by && s.visible === visible)
+    if (!rs.length) return null
+    return {
+      n: rs.length,
+      cpu: r1(avg(rs.map((s) => s.cpu))),
+      audible: rs.filter((s) => ((s.tabs || []) as Row[]).some((t) => t.audible)).length,
+      by: KINDS.map(([k, label]) => ({ kind: label, cpu: r1(avg(rs.map((s) => s.cpu_by[k] || 0))) })),
+    }
+  }
+  return { visible: part(true), hidden: part(false) }
+}
+
 function app(rows: Row[], pageRows: Row[]) {
   const samples = rows.filter((r) => r.kind === 'sample')
   const per = new Map<string, Row[]>()
@@ -153,6 +183,7 @@ function app(rows: Row[], pageRows: Row[]) {
     mem_peak_mb: Math.round(top(samples.map((s) => s.total_mb))),
     cpu: r1(avg(samples.map((s) => s.cpu))),
     cpu_peak: r1(top(samples.map((s) => s.cpu))),
+    cpu_detail: cpuDetail(samples),
     page_mb: Math.round(avg(samples.map((s) => s.page_mb))),
     tabs,
     spikes,
@@ -223,6 +254,12 @@ export function text(daysReport: DayReport[]): string {
       lines.push(
         `  total ${a.mem_mb} Mo (pic ${a.mem_peak_mb}), CPU ${a.cpu} % (pic ${a.cpu_peak}), page homedash ${a.page_mb} Mo, ${a.samples} mesures`,
       )
+      for (const [state, d] of [['visible', a.cpu_detail.visible], ['cachée', a.cpu_detail.hidden]] as const) {
+        if (!d) continue
+        const by = d.by.filter((x) => x.cpu > 0).map((x) => `${x.kind} ${x.cpu}`)
+        const sound = d.audible ? `, un site a du son sur ${d.audible}` : ''
+        lines.push(`  CPU fenêtre ${state} : ${d.cpu} % (${d.n} mesures${sound})${by.length ? ` — ${by.join(', ')}` : ''}`)
+      }
       if (a.tabs.length) {
         lines.push('  par onglet (mémoire moyenne / pic, CPU moyen, chargement moyen) :')
         for (const t of a.tabs) {

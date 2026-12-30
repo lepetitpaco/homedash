@@ -3,6 +3,7 @@ import { shown } from '../lib/errors'
 
 type Tab = { tab: string; mb: number; peak_mb: number; cpu: number; seen: number; load_s: number | null; loads: number }
 type Spike = { at: string; reason: string; grew_mb: number; total_mb: number; cpu: number; tabs: { tab: string; mb: number }[]; before: string[] }
+type Cpu = { n: number; cpu: number; by: { kind: string; cpu: number }[] } | null
 type Day = {
   day: string
   server: {
@@ -17,7 +18,7 @@ type Day = {
     slow: { at: string; op: string; took_s: number }[]
     asleep?: { at: string; op: string; took_s: number }[]
   }
-  app: { samples: number; mem_mb: number; mem_peak_mb: number; cpu: number; cpu_peak: number; tabs: Tab[]; spikes: Spike[] }
+  app: { samples: number; mem_mb: number; mem_peak_mb: number; cpu: number; cpu_peak: number; tabs: Tab[]; spikes: Spike[]; cpu_detail?: { visible: Cpu; hidden: Cpu } }
 }
 
 const OPS: Record<string, string> = { github: 'GitHub', local: 'Local', basecamp: 'Basecamp', config: 'Réglages' }
@@ -51,6 +52,12 @@ export default function PerfLog() {
   if (!days.length) return <p className="set-hint">Aucune mesure sur les 14 derniers jours.</p>
   const d = days[Math.min(pick, days.length - 1)]
   const heavy = d.app.tabs.filter((t) => t.mb >= 150).slice(0, 4)
+  const states = [
+    ['Fenêtre visible', d.app.cpu_detail?.visible],
+    ['Fenêtre cachée', d.app.cpu_detail?.hidden],
+  ].filter((s): s is [string, NonNullable<Cpu>] => !!s[1])
+  // Les familles qui ont compté, dans l'une ou l'autre situation.
+  const kinds = states.length ? states[0][1].by.map((_, i) => i).filter((i) => states.some(([, s]) => s.by[i].cpu > 0)) : []
 
   const copy = () => {
     try {
@@ -114,6 +121,42 @@ export default function PerfLog() {
           💡 Les plus gourmands : {heavy.map((t) => `${t.tab} (${t.mb} Mo)`).join(', ')}. Pour libérer de la mémoire, clic
           droit sur leur icône → <em>Mettre en veille si inutilisé</em>.
         </p>
+      ) : null}
+
+      {kinds.length ? (
+        <>
+          <h3 className="set-sub">CPU par processus</h3>
+          <div className="md perf-md">
+            <table className="md-table perf-table">
+              <thead>
+                <tr>
+                  <th>Processus</th>
+                  {states.map(([label]) => (
+                    <th key={label}>{label}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {kinds.map((i) => (
+                  <tr key={i}>
+                    <td>{states[0][1].by[i].kind}</td>
+                    {states.map(([label, s]) => (
+                      <td key={label}>{n(s.by[i].cpu)} %</td>
+                    ))}
+                  </tr>
+                ))}
+                <tr>
+                  <td>Total</td>
+                  {states.map(([label, s]) => (
+                    <td key={label}>
+                      <strong>{n(s.cpu)} %</strong>
+                    </td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : null}
 
       {d.app.tabs.length ? (

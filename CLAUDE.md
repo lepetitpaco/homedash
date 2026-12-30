@@ -497,6 +497,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   `preloads()` (sites à non-lus), sinon au premier clic ; `sleep` les décharge.
 - Sondages : arrêt page cachée (`usePageVisible`), et `sameOr()` (pas de `setData` si rien n'a changé :
   sinon toute la page se redessine). GitHub sans page : `accounts.SLOW_EVERY` (3 min).
+- CPU dans l'appli (#202) : `percentCPUUsage` est la moyenne depuis le **dernier appel** à `getAppMetrics()`, d'où
+  qu'il vienne. Ne jamais la lire pour une mesure : `cpuMeter()` (`desktop/cpumeter.js`), un lecteur par usage, sur
+  `cumulativeCPUUsage`.
 - `accounts.remoteVersion()` ne bouge que si le distant change : chaque nouvelle version relance un
   scan Local complet du disque.
 - Une écriture de config déclenche `reloadAll()` (relecture GitHub) : ne pas écrire à chaque
