@@ -41,14 +41,23 @@ export function reports(kind: 'bc' | 'tr', issues: Obj[], done: Obj, now = Date.
 }
 
 export function list(): TodoLine[] {
+  // les comptes lisibles en dernier : à adresse égale, ce sont eux qui l'emportent
   const mods = accounts.allMods().filter((m) => m.token() && m.enabled())
+  mods.sort((a, b) => Number(!a.todoError()) - Number(!b.todoError()))
+  // ce qu'un compte en échec garde en mémoire cède devant un autre qui le lit à jour (réglé entre-temps, peut-être)
+  const outdated = (m: (typeof mods)[number], t: { kind: string; url: string }) =>
+    !!m.todoError() &&
+    !m.reads(t.kind, t.url) &&
+    mods.some((o) => o !== m && o.reads(t.kind, t.url) && (/^ren-|^rm-|-report$/.test(t.kind) || o.login() === m.login()))
   const out: TodoLine[] = []
   for (const m of mods) {
     const account = mods.length > 1 ? m.ACCOUNT.label || m.ACCOUNT.id : undefined
-    out.push(...m.todo().map((t) => ({ ...t, account })))
+    out.push(...m.todo().filter((t) => !outdated(m, t)).map((t) => ({ ...t, account })))
   }
-  if (basecamp.active()) out.push(...reports('bc', mods.flatMap((m) => m.bcIssues().issues), basecamp.posted()))
-  if (trello.active()) out.push(...reports('tr', mods.flatMap((m) => m.trIssues().issues), trello.posted()))
+  const issues = (kind: 'bc' | 'tr') =>
+    mods.flatMap((m) => (kind === 'bc' ? m.bcIssues() : m.trIssues()).issues.filter((i) => !outdated(m, { kind: `${kind}-report`, url: i.url || '' })))
+  if (basecamp.active()) out.push(...reports('bc', issues('bc'), basecamp.posted()))
+  if (trello.active()) out.push(...reports('tr', issues('tr'), trello.posted()))
   out.push(...localgit.todo())
   // deux comptes peuvent suivre le même repo : une adresse = une ligne (`id` la contient)
   return [...new Map(out.map((t) => [t.id, t])).values()]

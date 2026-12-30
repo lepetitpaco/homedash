@@ -628,7 +628,7 @@ describe('stats des tâches créées (#118)', () => {
       got = await basecamp.stats(7)
       expect(got.filling).toBeNull()
       expect(got.items.map((i: any) => i.id)).toEqual([100, 101, 102, 103, 104, 105])
-    })
+    }, 20_000) // beaucoup d'allers-retours : plus de 5 s sur une machine chargée
 
     it('le panneau ne lance jamais la grosse lecture : il montre ce qui est prêt', async () => {
       await connect()

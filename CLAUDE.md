@@ -254,7 +254,11 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 - « À faire » ne suit pas l'utilisateur observé dans l'onglet GitHub : mes PRs sortent de la liste complète (`myOpen`).
 - **Illisible n'est pas vide** (401, 403, limite, panne) : les lectures passent par `list()`, qui rend `null` ; on garde les
   lignes d'avant (seulement celles lues avec ce jeton) et la zone le dit. Une liste jamais lue ne fait aucune
-  nouveauté quand elle revient. Toute nouvelle lecture qui nourrit « À faire » ou le journal suit la même règle.
+  nouveauté quand elle revient. Toute nouvelle lecture qui nourrit « À faire » ou le journal suit la même règle, les
+  détails aussi (CI, commentaires d'un rapport : `unread` / `reportUnread`). Une copie en cache rendue pendant une panne
+  compte comme illisible. Deux comptes sur le même dépôt : celui qui lit à jour l'emporte (`reads()`).
+- Mes PRs se comparent à part (`mineFor`) : un collègue affiché ne doit pas faire taire mes échecs. `data.prs` et
+  `data.merged` disent à qui ils sont par `shownUser`, fixé seulement à la fin d'une passe.
 - « Ignorer » une ligne « À faire » (`todoIgnore.ts`, navigateur) vaut pour son `state` seulement.
 - **Messages des sites** (`desktop/site-notif*.js`) : en mémoire seulement : homedash ne les écrit ni sur disque, ni au journal, ni en console (Chromium garde
   de son côté celles des service workers dans le profil : ne pas promettre « jamais sur disque »).
