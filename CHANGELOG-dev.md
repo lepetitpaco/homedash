@@ -44,3 +44,7 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
   signalé.
 - Electron 44.13.4 ; mises à jour mineures et correctives des dépendances. Electron 45 attendra : il change la façon
   dont les sites en arrière-plan sont vus (voir #202).
+
+## paco/fix/icones-messages (#204)
+
+- « Messages des sites » : l'icône d'un site choisie par adresse s'affichait en texte.
