@@ -174,10 +174,37 @@ export function repair(): { restored: string; created: number; aside: string | n
   return { restored: good.name, created: good.created, aside }
 }
 
-function autoOnce(): void {
+/**
+ * Ce qui fait qu'une sauvegarde diffère d'une autre : la config et les notes. Les compteurs d'ouverture et les
+ * dernières adresses des vues Flux bougent à l'usage : ils ne valent pas, seuls, une sauvegarde de plus.
+ */
+function fingerprint(files: Record<string, unknown>): string {
+  const config = files.config as { splitViews?: unknown } | null
+  const views = Array.isArray(config?.splitViews) ? config.splitViews : null
+  return store.canonical([views ? { ...config, splitViews: views.map((v) => ({ ...v, last: undefined })) } : config, files.notes ?? null])
+}
+
+/** Le contenu actuel est-il déjà celui de la dernière sauvegarde (de quelque sorte qu'elle soit) ? */
+function alreadySaved(): boolean {
+  const latest = listing()[0]
+  if (!latest) return false
+  try {
+    const saved = (load(latest.name) as Bundle | null)?.files
+    const now = bundle().files
+    return !!saved && now.config !== null && fingerprint(saved) === fingerprint(now)
+  } catch {
+    return false // sauvegarde illisible : on en refait une
+  }
+}
+
+/**
+ * Au plus une par jour, et seulement si le contenu a changé : des copies identiques chasseraient les anciennes
+ * versions (`KEEP`).
+ */
+export function autoOnce(): void {
   try {
     const latest = Math.max(0, ...listing().filter((b) => b.reason === 'auto').map((b) => b.created))
-    if (Date.now() / 1000 - latest >= AUTO_GAP && fs.existsSync(store.pathOf(store.CONFIG)))
+    if (Date.now() / 1000 - latest >= AUTO_GAP && fs.existsSync(store.pathOf(store.CONFIG)) && !alreadySaved())
       console.log(`💾 sauvegarde automatique : ${snapshot('auto')}`)
   } catch (e) {
     console.log(`✗ sauvegarde automatique : ${e}`)

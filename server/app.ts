@@ -577,6 +577,15 @@ async function apiWrite(req: Req, method: string): Promise<Res> {
   }
   if (p === '/api/import/preview' || p === '/api/import/apply') {
     const b = body(req) || {}
+    // Un seul import pour les deux formats : une sauvegarde simple se prévisualise sans mot de passe.
+    const plain = p.endsWith('/preview') ? fullexport.asBackup(b.file) : null
+    if (plain) {
+      try {
+        return json(fullexport.summaryOfBackup(plain))
+      } catch (e) {
+        return err(req, 422, (e as Error).message)
+      }
+    }
     let payload: fullexport.Payload
     try {
       payload = fullexport.open(b.file, b.password)
@@ -592,6 +601,7 @@ async function apiWrite(req: Req, method: string): Promise<Res> {
       return err(req, 422, (e as Error).message)
     }
     basecamp.resetAll()
+    trello.resetAll()
     reloadAll()
     return json({ ok: true, ...done })
   }
