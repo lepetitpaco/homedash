@@ -103,4 +103,4 @@ Un site par ligne, avec sa mémoire ; un clic l'ouvre. Le catalogue ajoute un si
 
 ![Réglages → Sauvegardes](screenshots/sauvegardes.jpg)
 
-Sauvegardes automatiques chaque jour et avant chaque mise à jour, ménage en quelques clics.
+Sauvegardes automatiques quand quelque chose a changé (au plus une par jour) et avant chaque mise à jour, ménage en quelques clics.

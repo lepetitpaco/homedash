@@ -454,20 +454,27 @@ ton homedash seulement.
 
 ## 💾 Sauvegardes
 
-homedash sauvegarde tes liens, réglages et notes tout seul : chaque jour, et avant chaque mise à jour.
+homedash sauvegarde tes liens, réglages et notes tout seul : au plus une fois par jour, seulement si
+quelque chose a changé, et avant chaque mise à jour.
 
 ![Réglages → Sauvegardes](docs/screenshots/sauvegardes.jpg)
 
-- **Revenir en arrière** : *restaurer* sur une ligne. L'état actuel est sauvegardé juste avant.
-- **Faire le ménage** : coche des lignes (ou *tout*, *les automatiques*, *plus de 7 jours*), puis
-  *supprimer la sélection*.
-- **Changer de machine** (un Mac et un PC, par exemple) : *Export complet*, avec un mot de passe. Le
-  fichier `.homedash` emporte tout, jetons GitHub, Basecamp et Trello et connexions de tes sites compris,
-  chiffré. Sur l'autre machine : *importer un export complet…*, le mot de passe, puis *aperçu* montre ce
-  qu'il contient avant de rien changer. Certains sites (Google, Microsoft…) redemandent quand même la
-  connexion sur une nouvelle machine.
-- **Juste tes réglages** : *télécharger*, puis *restaurer un fichier…*. Ce fichier-là ne contient pas
-  les jetons : recolle-les ensuite.
+- **Revenir en arrière** : *Restaurer* sur une ligne. L'état actuel est sauvegardé juste avant.
+- **Faire le ménage** : *Voir tout*, coche des lignes (ou *Tout*, *Les automatiques*, *Plus de 7 jours*),
+  puis *Supprimer la sélection*.
+- **Changer de machine** (un Mac et un PC, par exemple) : en bas de la page, *Export complet*, avec un mot
+  de passe. Le fichier `.homedash` emporte, chiffrés : réglages, notes, jetons GitHub, Basecamp et Trello,
+  et les cookies de tes sites (depuis l'appli de bureau).
+- **Importer** : un seul bouton, *Importer un fichier…*, pour un export `.homedash` (avec son mot de
+  passe) comme pour une sauvegarde `.json`. Avant de rien changer, il liste ce qui sera repris, ce qui sera
+  remplacé et ce qu'il faudra reconnecter.
+- **Ce qui ne se transporte pas** : les sites qui gardent leur connexion ailleurs que dans les cookies
+  (Discord, WhatsApp, Telegram…) : reconnecte-les sur la nouvelle machine. Certains autres (Google,
+  Microsoft…) peuvent aussi redemander la connexion.
+- **Sans retour** : les connexions des sites contenues dans le fichier remplacent celles de la machine ;
+  elles ne sont pas sauvegardées avant.
+- **Juste tes réglages** : *Télécharger*, puis *Importer un fichier…*. Ce fichier-là ne contient pas les
+  jetons : recolle-les ensuite.
 
 ## 🆘 En cas de souci
 

@@ -1,7 +1,7 @@
 /**
  * Export complet (#61) : tout homedash dans un fichier `.homedash` chiffré, pour
  * passer d'une machine à l'autre (Mac ↔ PC). Contrairement à l'export simple
- * (backup.ts), il emporte les jetons (GitHub, Basecamp) et les connexions des
+ * (backup.ts), il emporte les jetons (GitHub, Basecamp, Trello) et les connexions des
  * sites (cookies des onglets, fournis par l'appli) : il n'existe donc que
  * chiffré, avec un mot de passe choisi à l'export.
  *
@@ -108,26 +108,151 @@ export function open(file: unknown, password: unknown): Payload {
   }
 }
 
+/** Sites qui gardent leur connexion hors des cookies (stockage du navigateur) : l'export ne l'emporte pas. */
+const STORAGE_LOGIN = ['discord.com', 'web.whatsapp.com', 'web.telegram.org']
+
+/** `host` est-il `domain` ou un de ses sous-domaines ? */
+const under = (host: string, domain: string) => host === domain || host.endsWith(`.${domain}`)
+
+/** La session d'un onglet (même règle que `partitionOf`, src/lib/desktop.ts, que le serveur n'importe pas). */
+function partitionOf(session: unknown): string {
+  const slug = String(session ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+  return slug ? `persist:homedash-tabs-${slug}` : 'persist:homedash-tabs'
+}
+
+/** Un cookie de `domain` est-il envoyé au site `host`, ou posé par un de ses sous-domaines ? */
+function sameSite(domain: string, host: string): boolean {
+  const d = domain.replace(/^\./, '').toLowerCase()
+  return !!d && (d === host || host.endsWith(`.${d}`) || d.endsWith(`.${host}`))
+}
+
+/** Sites de la barre : ceux dont le fichier emporte des cookies, et les autres (à reconnecter, peut-être). */
+function siteConnections(cfg: Obj, cookies: Payload['cookies']): { connected: string[]; without: string[] } {
+  const connected: string[] = []
+  const without: string[] = []
+  const sessions = new Set((Array.isArray(cfg.tabSessions) ? cfg.tabSessions : []).map((s: Obj) => s?.id))
+  for (const tab of Array.isArray(cfg.tabs) ? cfg.tabs : []) {
+    let host = ''
+    try {
+      const u = new URL(String(tab.url))
+      if (u.protocol === 'http:' || u.protocol === 'https:') host = u.hostname.toLowerCase()
+    } catch {
+      /* adresse relative (fichier du disque) : rien à connecter */
+    }
+    if (!host || host === '127.0.0.1' || under(host, 'localhost')) continue
+    const jar = cookies[partitionOf(sessions.has(tab.session) ? tab.session : '')] || []
+    const has = !STORAGE_LOGIN.some((s) => under(host, s)) && jar.some((c) => sameSite(String(c.domain || ''), host))
+    ;(has ? connected : without).push(String(tab.label || host))
+  }
+  return { connected, without }
+}
+
+/**
+ * Comptes GitHub qui ont un jeton. L'ancien jeton unique (`github_token`) compte : il rejoint le premier compte
+ * (même règle que `accounts.migrateSecrets`).
+ */
+function tokenIds(secrets: Obj | undefined, cfg: Obj): string[] {
+  const saved = secrets?.github_tokens
+  const ids = saved && typeof saved === 'object' ? Object.keys(saved).filter((id) => saved[id]) : []
+  const first = String(cfg.github_accounts?.[0]?.id || 'main')
+  return secrets?.github_token && !ids.includes(first) ? [...ids, first] : ids
+}
+
+/** Ce qu'on voit d'un jeu de données (fichier ou machine actuelle), sans aucun secret. */
+function counts(files: Partial<Payload['files']> | undefined, secrets: Obj | undefined): Obj {
+  const cfg = (files?.config || {}) as Obj
+  return {
+    links: (cfg.groups || []).reduce((n: number, g: Obj) => n + (g.links || []).length, 0),
+    tabs: (cfg.tabs || []).length,
+    notes: Array.isArray(files?.notes) ? (files.notes as unknown[]).length : 0,
+    github_tokens: tokenIds(secrets, cfg).length,
+    basecamp: !!secrets?.basecamp?.access_token,
+    trello: !!(secrets?.trello?.api_key && secrets.trello.token),
+  }
+}
+
+/** Comptes GitHub utilisés par la config (GitHub actif) qui n'auront pas de jeton (nom affiché). */
+function missingTokens(cfg: Obj, secrets: Obj | undefined): string[] {
+  if (!store.featureOn(cfg, 'github')) return []
+  const tokens = tokenIds(secrets, cfg)
+  // Le compte vide posé par défaut n'est pas « à reconnecter » : il faut un utilisateur ou un dépôt suivi.
+  const used = (a: Obj) => !!a?.me || [a?.repos, a?.users, a?.branch_repos].some((l) => Array.isArray(l) && l.length > 0)
+  return (Array.isArray(cfg.github_accounts) ? cfg.github_accounts : [])
+    .filter((a: Obj) => used(a) && !tokens.includes(a.id))
+    .map((a: Obj) => String(a.label || a.id))
+}
+
+/** Comptes connectés ici dont le fichier n'a pas le jeton : l'import les déconnecte. */
+function lostTokens(payload: Payload): string[] {
+  const here = (backup.bundle().files.config || {}) as Obj
+  const kept = tokenIds(payload.secrets, (payload.files?.config || {}) as Obj)
+  const accounts: Obj[] = Array.isArray(here.github_accounts) ? here.github_accounts : []
+  return tokenIds(readJson<Obj>(store.SECRETS, {}), here)
+    .filter((id) => !kept.includes(id))
+    .map((id) => String(accounts.find((a) => a?.id === id)?.label || id))
+}
+
+/** L'état de cette machine : ce qu'un import va remplacer. */
+function current(): Obj {
+  return counts(backup.bundle().files as Payload['files'], readJson<Obj>(store.SECRETS, {}))
+}
+
 /** Ce que contient l'export, sans aucun secret : pour l'aperçu avant import. */
 export function summary(p: Payload): Obj {
   const cfg = (p.files?.config || {}) as Obj
-  const tokens = p.secrets?.github_tokens && typeof p.secrets.github_tokens === 'object' ? Object.keys(p.secrets.github_tokens).length : 0
-  const cookies = Object.values(p.cookies || {}).reduce((n, list) => n + list.length, 0)
-  const sites = new Set<string>()
-  for (const list of Object.values(p.cookies || {})) for (const c of list) if (c.domain) sites.add(String(c.domain).replace(/^\./, ''))
+  const sites = siteConnections(cfg, p.cookies || {})
+  const lost = lostTokens(p)
   return {
+    kind: 'full',
     created: p.created,
     version: p.version,
     title: cfg.title || 'homedash',
-    links: (cfg.groups || []).reduce((n: number, g: Obj) => n + (g.links || []).length, 0),
-    tabs: (cfg.tabs || []).length,
+    ...counts(p.files, p.secrets),
     github_accounts: (cfg.github_accounts || []).length,
-    github_tokens: tokens,
-    basecamp: !!p.secrets?.basecamp?.access_token,
-    notes: Array.isArray(p.files?.notes) ? (p.files.notes as unknown[]).length : 0,
-    cookies,
-    cookie_sites: sites.size,
+    github_missing: missingTokens(cfg, p.secrets).filter((name) => !lost.includes(name)),
+    github_lost: lost,
+    cookies: Object.values(p.cookies || {}).reduce((n, list) => n + list.length, 0),
+    cookie_sites: sites.connected.length,
+    sites_without: sites.without,
     sessions: Object.keys(p.cookies || {}).length,
+    current: current(),
+  }
+}
+
+/**
+ * La même chose pour une sauvegarde simple (`.json`) : réglages, notes et compteurs seulement, les jetons et les
+ * connexions de cette machine restent. Lève une erreur lisible si le fichier n'est pas restaurable.
+ */
+export function summaryOfBackup(data: unknown): Obj {
+  const problem = backup.check(data)
+  if (problem) throw new RangeError(problem)
+  const bundle = data as backup.Bundle
+  const cfg = bundle.files.config as Obj
+  const secrets = readJson<Obj>(store.SECRETS, {})
+  return {
+    kind: 'simple',
+    created: Number(bundle.created) || 0,
+    title: cfg.title || 'homedash',
+    ...counts(bundle.files as Payload['files'], secrets),
+    github_accounts: (cfg.github_accounts || []).length,
+    github_missing: missingTokens(cfg, secrets),
+    current: current(),
+  }
+}
+
+/** Le contenu d'un fichier importé est-il une sauvegarde simple ? Rend ses données, ou null. */
+export function asBackup(file: unknown): unknown {
+  try {
+    const data = typeof file === 'string' ? JSON.parse(file) : file
+    return (data as Obj | null)?.homedash_backup === 1 ? data : null
+  } catch {
+    return null
   }
 }
 

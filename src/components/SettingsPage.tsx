@@ -587,7 +587,7 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
       title: `Supprimer le compte « ${label} » ?`,
       body: [
         'Son jeton est effacé de homedash, et ses réglages (repos suivis, équipe, Renovate) disparaissent.',
-        'Les autres comptes ne bougent pas. Une sauvegarde automatique est faite chaque jour.',
+        'Les autres comptes ne bougent pas. Une sauvegarde automatique est faite quand quelque chose a changé, au plus une fois par jour.',
       ],
       confirmLabel: 'Supprimer le compte',
       danger: true,
