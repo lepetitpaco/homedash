@@ -137,7 +137,12 @@ async function api(p: string): Promise<[number, any]> {
   try {
     const res = await open(`https://api.github.com${p}`, { headers })
     const text = await res.text()
-    return [res.status, text ? JSON.parse(text) : null]
+    try {
+      return [res.status, text ? JSON.parse(text) : null]
+    } catch {
+      // Page d'erreur en HTML (502…) : le code HTTP reste vrai.
+      return [res.status, null]
+    }
   } catch (e) {
     return [0, { message: String((e as Error).message || e) }]
   }
@@ -147,8 +152,20 @@ function setState(patch: Partial<typeof state>): void {
   Object.assign(state, patch, { checkedAt: Date.now() / 1000 })
 }
 
-export async function check(): Promise<void> {
-  const [st, rel] = await api(`/repos/${REPO}/releases/latest`)
+/** Attentes avant de redire « GitHub ne répond pas » : au réveil, le réseau n'est pas encore là. */
+export const RETRY_AFTER = [10_000, 30_000, 90_000]
+
+/** Passager : pas de réponse du tout (réseau, délai dépassé) ou panne du côté de GitHub. */
+const transient = (status: number) => status === 0 || status >= 500
+
+/** `retry` : attentes (ms) entre deux essais. Le contrôle au clic répond tout de suite. */
+export async function check(retry: number[] = []): Promise<void> {
+  let [st, rel] = await api(`/repos/${REPO}/releases/latest`)
+  for (const wait of retry) {
+    if (!transient(st)) break
+    await new Promise((r) => setTimeout(r, wait).unref())
+    ;[st, rel] = await api(`/repos/${REPO}/releases/latest`)
+  }
   if (st === 404) {
     // Pas encore de Release (ou dépôt privé sans jeton) : rien à annoncer.
     const why = accounts.allMods().some((m) => m.token()) ? 'aucune version publiée pour le moment' : 'connecte un compte GitHub (Réglages) pour que homedash vérifie les mises à jour'
@@ -156,7 +173,7 @@ export async function check(): Promise<void> {
   }
   if (st !== 200 || !rel || typeof rel !== 'object') {
     const why = st === 403 ? "ton compte GitHub n'a pas accès au dépôt homedash" : 'GitHub ne répond pas pour le moment'
-    errlog.record('serveur', `vérification des mises à jour : ${why}`, `GitHub ${st} sur ${REPO}`)
+    errlog.record('serveur', `vérification des mises à jour : ${why}`, `GitHub ${st} sur ${REPO}${st === 0 && rel?.message ? ` : ${rel.message}` : ''}`)
     return setState({ error: `impossible de vérifier les mises à jour : ${why}` })
   }
   const tag: string = rel.tag_name || ''
@@ -212,7 +229,7 @@ export function payload(): Record<string, unknown> {
 export function start(): void {
   const loop = async () => {
     try {
-      await check()
+      await check(RETRY_AFTER)
     } catch (e) {
       errlog.record('serveur', 'vérification des mises à jour', String(e))
       setState({ error: 'impossible de vérifier les mises à jour pour le moment' })
