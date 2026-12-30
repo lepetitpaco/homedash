@@ -8,7 +8,7 @@ par l'appli sans ouvrir de port. En dev, le même serveur tourne en HTTP dans Do
 server/                   TypeScript « effaçable » : lancé tel quel en dev, compilé par tsc (dist-server/)
   app.ts                  handle(req) → res : toute l'API et les fichiers, indépendants du transport ;
                           contrôles Host/Origin (refused) ; démarrage des tâches de fond
-  http.ts, main.ts        transport HTTP : dev (:7779 derrière Vite :7778), accès navigateur
+  http.ts, main.ts        transport HTTP : dev (dans le container, :7779 derrière Vite :7778), accès navigateur
   host.ts                 dans l'appli : requêtes reçues par messages, accès navigateur facultatif
   store.ts                JSON dans data/ : écriture atomique, validation, secrets en 600
   paths.ts                chemins affichés (~/…, C:/…) ↔ lisibles (vrais dans l'appli, montages en dev)
@@ -40,7 +40,7 @@ server/                   TypeScript « effaçable » : lancé tel quel en dev, 
 src/
   App.tsx                 assemblage : barre du haut, onglets, barre de gauche (Rail), vue courante
   hooks/                  état de la page (config, recherche, onglets, menus, préférences…)
-  components/             une vue ou un bloc par fichier (Gh*, LocalRepos, Set*, EventBell, BcStats, WhatsNew…) ; IssueComposer :
+  components/             une vue ou un bloc par fichier (Gh*, LocalRepos, Set*, EventBell, ExtensionBar, BcStats, WhatsNew…) ; IssueComposer :
                           la fenêtre d'une tâche ou d'une carte, et la création d'issue (IssueHost, TrIssueHost)
   lib/                    appels API et polling (ghboard, local, events, admin…), markdown (aide),
                           importPreview (aperçu avant import en listes), splitView (vue scindée : modes Flux / Messagerie et leurs deux cases, dispositions, son au dernier geste, pause, touches physiques et Maj, étiquettes AZERTY / QWERTY), splitViews (vues scindées gardées : `config.splitViews`, sans migration ; `last` = la dernière adresse de chaque copie), lastKeeper (écriture groupée de ces adresses : 5 s après la dernière navigation, au plus tard 60 s, jamais plus d'une fois par 30 s), SplitView.tsx / SplitViewComposer.tsx / SetSplit.tsx (la vue, sa fenêtre « Ajouter une vue scindée » et ses Réglages ; les copies du type Flux sont des webviews de plus sur la même partition, posées sur l'emplacement de leur panneau), tabCount (compteurs de Mes sites), railOrder (place des dossiers), siteSwitch (Ctrl+Tab),
@@ -94,7 +94,7 @@ data/                     (non versionné, dev) ; dans l'appli : <userData>/data
 | --- | --- | --- |
 | `/api/config` | GET, PUT | Config de la page (validée, version précédente gardée) |
 | `/api/notes`, `/api/usage` | GET, PUT/POST, DELETE | Notes, compteurs de clics |
-| `/api/events` | GET, DELETE | Journal ; `?since=<seq>` pour la suite ; `todo` : les lignes « À faire » du moment |
+| `/api/events` | GET, DELETE | Journal ; `?since=<seq>` pour la suite ; `todo` : les lignes « À faire » du moment, `todoErrors` : pourquoi elles ne sont pas à jour |
 | `/api/github` | GET | Données d'un compte (`?account=`) |
 | `/api/github/refresh`, `/api/github/user/{login}` | POST | Forcer un fetch, changer d'utilisateur affiché |
 | `/api/github/accounts[/{id}]` | GET, POST, DELETE | Lister, ajouter, supprimer un compte |
@@ -130,7 +130,7 @@ data/                     (non versionné, dev) ; dans l'appli : <userData>/data
 | `/api/perf/report?days=` | GET | Journal de performance résumé, jour par jour (Réglages → Diagnostic) |
 | `/api/config/repair` | POST | Config illisible : mise de côté, dernière sauvegarde valide restaurée |
 | `/api/export/full` | POST | Export complet chiffré (mot de passe, cookies des sites fournis par l'appli) → fichier `.homedash` |
-| `/api/import/preview`, `/api/import/apply` | POST | Export complet : aperçu sans secret, puis import (instantané avant, jetons remplacés gardés à part) |
+| `/api/import/preview`, `/api/import/apply` | POST | Export complet : aperçu sans secret, puis import (instantané avant, jetons remplacés gardés à part) ; l'aperçu lit aussi une sauvegarde `.json`, restaurée ensuite par `/api/backup/restore` |
 | `/api/docker` | GET | Lignes Docker (projets et containers, en marche ou éteints) ; socket contacté seulement si `docker.enabled` (ou `?probe=1`, depuis Réglages) |
 | `/api/health` | GET | État du serveur : fonctionnalités actives, Basecamp et Trello connectés, comptes GitHub, version, accès navigateur |
 

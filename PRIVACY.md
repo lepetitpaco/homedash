@@ -15,6 +15,7 @@ Dans le profil de l'appli : `~/Library/Application Support/homedash` (Mac), `%AP
 | Notifications de tes sites recopiées dans la cloche (appli de bureau) | **en mémoire seulement** : jamais écrites par homedash, ni au journal, ni envoyées ailleurs (le navigateur intégré garde, comme Chrome, les notifications d'un service worker dans les données du site) |
 | Connexions de tes sites (cookies de Gmail, Chat…) | le profil de l'appli, comme dans un navigateur ; y compris les cookies « de session » (voir ci-dessous) |
 | Sauvegardes automatiques | `data/backups/` |
+| Journal d'erreurs, et journal de performance s'il est activé (30 jours) | `data/`, jamais envoyés |
 | Dernières pages vues dans les vues Flux (une adresse par panneau, sans `#…` ni paramètre de jeton ou de code), pour reprendre où tu en étais ; *Repartir du début* les efface | `data/` et ses sauvegardes, jamais envoyées ailleurs |
 | Extensions ajoutées (appli de bureau) et ce qu'elles enregistrent | le profil de l'appli (`Extensions/`), jamais dans `data/` ni dans une sauvegarde |
 

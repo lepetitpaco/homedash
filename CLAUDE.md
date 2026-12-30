@@ -220,9 +220,6 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 ## Pièges connus
 
 **GitHub**
-- Connexions des sites (`desktop/session-keep.js`, #201) : l'API d'Electron ne dit pas qu'un cookie est **cloisonné**
-  (CHIPS). Un cookie de session cloisonné reposé avec une date redevient un cookie commun. Toujours passer `sameSite`
-  à `cookies.set` (`unspecified` compris), sinon Electron en choisit un autre.
 - Une instance `GitHubAccount` **par compte** (`accounts.configure`) : pas d'état partagé entre
   comptes. `localgit` importe `accounts` sous le nom `github` (même API, agrégée).
 - Repos écrits `propriétaire/repo` ; `configure()` les ramène au nom court (clé partout) et garde le
@@ -288,6 +285,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   son propre filtre ; elle n'est pas « tout sauf Basecamp ».
 
 **Appli de bureau (`desktop/`)**
+- Connexions des sites (`desktop/session-keep.js`, #201) : l'API d'Electron ne dit pas qu'un cookie est **cloisonné**
+  (CHIPS). Un cookie de session cloisonné reposé avec une date redevient un cookie commun. Toujours passer `sameSite`
+  à `cookies.set` (`unspecified` compris), sinon Electron en choisit un autre.
 - Elle embarque tout (2.0) : `server.js` lance `server/host.js` dans un utilityProcess, et intercepte
   `http://localhost:7777` dans ses sessions (`protocol.handle('http')`) : **aucun port ouvert**, et la page
   garde son origine de toujours (localStorage, connexions, contexte sûr pour notifications et
