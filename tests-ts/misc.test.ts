@@ -191,6 +191,51 @@ describe('icônes', () => {
   })
 })
 
+describe('contrôle de mise à jour', () => {
+  beforeEach(() => {
+    errlog.clear()
+    errlog.resetBurst()
+  })
+  afterEach(() => updates.setOpen((url, init) => fetch(url, init)))
+  const release = () => new Response(JSON.stringify({ tag_name: 'v0.0.0' }))
+  it('GitHub injoignable de façon passagère : réessayé, rien au journal', async () => {
+    const before = errlog.listing().length
+    let calls = 0
+    updates.setOpen(async () => {
+      calls++
+      if (calls === 1) throw new Error('fetch failed')
+      if (calls === 2) return new Response('<html>', { status: 502 })
+      return release()
+    })
+    await updates.check([0, 0, 0])
+    expect(calls).toBe(3)
+    expect(updates.payload().error).toBe(null)
+    expect(errlog.listing().length).toBe(before)
+  })
+  it('page d’erreur en HTML : le code HTTP est gardé', async () => {
+    updates.setOpen(async () => new Response('<html>', { status: 502 }))
+    await updates.check()
+    expect(errlog.listing()[0].detail).toContain('GitHub 502')
+  })
+  it('toujours injoignable : dit et journalisé une fois ; un refus n’est pas réessayé', async () => {
+    let calls = 0
+    updates.setOpen(async () => {
+      calls++
+      throw new Error('fetch failed')
+    })
+    await updates.check([0, 0])
+    expect(calls).toBe(3)
+    expect(updates.payload().error).toContain('GitHub ne répond pas')
+    calls = 0
+    updates.setOpen(async () => {
+      calls++
+      return new Response('{}', { status: 403 })
+    })
+    await updates.check([0, 0])
+    expect(calls).toBe(1)
+  })
+})
+
 describe('journal de performance', () => {
   it("éteint, rien n'est écrit", () => {
     perflog.configure(false)
@@ -204,6 +249,22 @@ describe('journal de performance', () => {
     expect(day.server.routes).toEqual([{ route: 'GET /api/x', n: 2 }])
     expect(perfreport.text([day])).toContain('GitHub 3 appels')
     expect(() => perflog.append('autre', {})).toThrow('refusée')
+    perflog.configure(false)
+  })
+  it('CPU par processus, fenêtre visible et cachée ; les mesures sans détail ne comptent pas', () => {
+    perflog.configure(true)
+    perflog.clear()
+    const sample = (visible: boolean, cpu: number, cpu_by?: object) => perflog.append('app', { kind: 'sample', cpu, visible, cpu_by, tabs: [] })
+    sample(true, 90)
+    sample(true, 10, { gpu: 4, sites: 6 })
+    sample(false, 20, { main: 20 })
+    perflog.append('app', { kind: 'sample', cpu: 60, cpu_by: { main: 60 }, visible: false, mixed: true, tabs: [] })
+    const [day] = perfreport.report(perflog.perfDir(), 1)
+    expect(day.app.cpu).toBe(30) // 10, 20 et 60 ; la mesure à 90, sans détail, ne compte pas
+    expect(day.app.cpu_peak).toBe(60)
+    expect(day.app.cpu_detail.visible?.cpu).toBe(10)
+    expect(day.app.cpu_detail.hidden?.by.find((x) => x.kind === 'appli')?.cpu).toBe(20)
+    expect(perfreport.text([day])).toContain('CPU fenêtre visible : 10 % (1 mesure) — affichage 4, sites 6')
     perflog.configure(false)
   })
   it('les routes sont comptées sans leurs valeurs', () => {

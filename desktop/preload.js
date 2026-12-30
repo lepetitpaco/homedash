@@ -35,12 +35,13 @@ contextBridge.exposeInMainWorld('homedashDesktop', {
     'site-switch',
     // ⌘⇧F dans un site : mode focus (#144).
     'focus-key',
-    // Extensions de navigateur dans les sites (#132).
-    'extensions',
-    // ⚙ : la popup ou la page d'options d'une extension, dans sa fenêtre.
-    'extension-settings',
+    // Extensions de navigateur dans les sites, depuis le Chrome Web Store (#132, #203). Les mots `extensions` et
+    // `extension-settings` des applis d'avant (dossiers non empaquetés) ne sont plus annoncés.
+    'extension-store',
     // Vue scindée : plusieurs sites côte à côte (#160).
     'split-view',
+    // Notifications des sites dans la cloche (#204).
+    'site-notifications',
   ],
   /** Nombre affiché sur l'icône du Dock (0 = rien). */
   setBadge: (n) => ipcRenderer.send('homedash:badge', n),
@@ -99,8 +100,14 @@ contextBridge.exposeInMainWorld('homedashDesktop', {
     return () => ipcRenderer.removeListener('homedash:guest-down', handler)
   },
   /** Ctrl+Tab : `next`, `prev`, puis `open` (Ctrl relâché), un rang (chiffre) ou `cancel`. Renvoie de quoi se désabonner. */
-  /** Extensions des sites (#132) : { action: list | add | remove | reload, path? } → { list, error? }. */
+  /** Extensions des sites (#203) : { action, link?, guest?, id?, key? } → { list, error?, note?, actions? }. */
   extensions: (req) => ipcRenderer.invoke('homedash:extensions', req),
+  /** Une icône d'extension, son compteur ou la liste a changé. Renvoie de quoi se désabonner. */
+  onExtensionsChange: (cb) => {
+    const handler = () => cb()
+    ipcRenderer.on('homedash:ext-changed', handler)
+    return () => ipcRenderer.removeListener('homedash:ext-changed', handler)
+  },
   /** ⌘⇧F tapé dans un site : basculer le mode focus (#144). Renvoie de quoi se désabonner. */
   onFocusToggle: (cb) => {
     const handler = () => cb()
@@ -125,6 +132,12 @@ contextBridge.exposeInMainWorld('homedashDesktop', {
     const handler = (_e, id, kind) => cb(id, kind)
     ipcRenderer.on('homedash:split-hover', handler)
     return () => ipcRenderer.removeListener('homedash:split-hover', handler)
+  },
+  /** Notification d'un site ({ id?, partition?, origin?, title, body, tag }), en mémoire seulement. Renvoie de quoi se désabonner. */
+  onSiteNotification: (cb) => {
+    const handler = (_e, msg) => cb(msg)
+    ipcRenderer.on('homedash:site-notification', handler)
+    return () => ipcRenderer.removeListener('homedash:site-notification', handler)
   },
   onSiteSwitch: (cb) => {
     const handler = (_e, step) => cb(step)

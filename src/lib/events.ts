@@ -2,7 +2,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { notifyEvents } from './notifications'
 import { shown } from './errors'
-import { levelOf, unseenCount, type BellPrefs } from './bellPrefs'
+import type { TodoLine } from '../../server/todoline'
+import { latestPerPr, levelOf, type BellPrefs } from './bellPrefs'
 
 export type EventLevel = 'ok' | 'bad' | 'warn' | 'info'
 export type EventSource = 'github' | 'local' | 'basecamp' | 'trello'
@@ -25,7 +26,9 @@ export type HdEvent = {
   account?: string
 }
 
-type Payload = { events: HdEvent[]; seq: number; total: number }
+export type { TodoLine }
+
+type Payload = { events: HdEvent[]; seq: number; total: number; todo?: TodoLine[]; todoErrors?: string[] }
 
 /**
  * Où mène un événement DANS homedash (onglet Local, vue Issues de Basecamp) ;
@@ -45,7 +48,7 @@ function readSeen(): number {
 }
 
 /**
- * Sonde le journal et en tire les notifications.
+ * Sonde le journal (et la zone « À faire ») et en tire les notifications.
  *
  * Deux repères distincts, qui répondent à deux questions différentes :
  *
@@ -54,7 +57,7 @@ function readSeen(): number {
  *    pas faire sonner la nuit entière, c'est précisément le rôle de la page de
  *    la raconter tranquillement. Vit en mémoire, meurt avec l'onglet.
  *
- *  · `seen` — ce que l'utilisateur a effectivement lu, pour la pastille. Vit
+ *  · `seen` — ce que l'utilisateur a effectivement lu, pour marquer les nouveautés. Vit
  *    dans le localStorage : c'est une préférence d'affichage, propre au
  *    navigateur, comme le thème et les groupes repliés.
  *
@@ -66,9 +69,11 @@ function readSeen(): number {
  */
 export function useEvents(inApp: InApp, off: EventSource[] = [], prefs: BellPrefs = {}): {
   events: HdEvent[]
+  /** La zone « À faire » : ce qui attend une action maintenant. */
+  todo: TodoLine[]
+  /** Pourquoi « À faire » n'est pas à jour (GitHub illisible). */
+  todoErrors: string[]
   error: string | null
-  /** Lignes plus récentes que ce qui a été lu (regroupées, sans les discrètes) : compteur de la cloche. */
-  unseen: number
   /** `seq` du plus récent, et repère figé à l'ouverture de la page. */
   latest: number
   seen: number
@@ -80,6 +85,8 @@ export function useEvents(inApp: InApp, off: EventSource[] = [], prefs: BellPref
   const [error, setError] = useState<string | null>(null)
   const [seen, setSeenState] = useState<number>(readSeen)
   const [latest, setLatest] = useState(0)
+  const [todo, setTodo] = useState<TodoLine[]>([])
+  const [todoErrors, setTodoErrors] = useState<string[]>([])
 
   const seenRef = useRef(seen)
   const baseline = useRef<number | null>(null)
@@ -113,6 +120,10 @@ export function useEvents(inApp: InApp, off: EventSource[] = [], prefs: BellPref
         prev.length === data.events.length && prev[0]?.seq === data.events[0]?.seq ? prev : data.events,
       )
       setLatest(data.seq)
+      const next = data.todo ?? []
+      setTodo((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      const why = data.todoErrors ?? []
+      setTodoErrors((prev) => (prev.join() === why.join() ? prev : why))
 
       // Journal reparti en arrière (data/ remonté d'une sauvegarde, fichier
       // effacé) : les repères d'avant désigneraient un futur qui n'existe plus
@@ -169,13 +180,18 @@ export function useEvents(inApp: InApp, off: EventSource[] = [], prefs: BellPref
   // Types « Masqué » : ni montrés, ni comptés, comme une fonctionnalité coupée.
   const kept = useMemo(() => {
     const p = JSON.parse(prefsKey) as BellPrefs
-    return events.filter((e) => !(offKey && offKey.split(',').includes(e.source)) && levelOf(p, e.kind) !== 'hide')
+    return latestPerPr(events).filter((e) => !(offKey && offKey.split(',').includes(e.source)) && levelOf(p, e.kind) !== 'hide')
   }, [events, offKey, prefsKey])
+  const lines = useMemo(() => {
+    const p = JSON.parse(prefsKey) as BellPrefs
+    return todo.filter((t) => !(offKey && offKey.split(',').includes(t.source)) && levelOf(p, t.kind) !== 'hide')
+  }, [todo, offKey, prefsKey])
 
   return {
     events: kept,
+    todo: lines,
+    todoErrors: offKey.split(',').includes('github') ? [] : todoErrors,
     error,
-    unseen: unseenCount(kept, seen, prefs),
     latest,
     seen,
     markSeen,

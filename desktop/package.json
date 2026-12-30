@@ -1,7 +1,7 @@
 {
   "name": "homedash-desktop",
   "productName": "homedash",
-  "version": "2.6.0",
+  "version": "3.0.0",
   "description": "homedash, appli de bureau autonome : front, serveur et onglets perso",
   "private": true,
   "main": "main.js",
@@ -12,8 +12,12 @@
     "dist:mac": "electron-builder --mac --arm64 --x64 --publish never",
     "dist:win": "electron-builder --win --x64 --publish never"
   },
+  "dependencies": {
+    "electron-chrome-extensions": "4.10.0",
+    "electron-chrome-web-store": "0.13.0"
+  },
   "devDependencies": {
-    "electron": "44.9.1",
+    "electron": "44.13.4",
     "electron-builder": "26.18.0"
   }
 }

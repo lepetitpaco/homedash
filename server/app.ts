@@ -22,6 +22,7 @@ import { BC_LINK, CannotWrite, setIssueSources, setRepoGone, TR_LINK } from './g
 import { escape } from './html.ts'
 import * as localfile from './localfile.ts'
 import * as localgit from './localgit.ts'
+import * as todo from './todo.ts'
 import * as perflog from './perflog.ts'
 import * as perfreport from './perfreport.ts'
 import * as store from './store.ts'
@@ -491,7 +492,8 @@ async function apiGet(req: Req): Promise<Res> {
     // `since` = dernier seq connu du client.
     const since = q(req, 'since') || ''
     const limit = q(req, 'limit') || ''
-    return json(events.payload(/^\d+$/.test(since) ? Number(since) : null, /^\d+$/.test(limit) ? Number(limit) : events.MAX))
+    const journal = events.payload(/^\d+$/.test(since) ? Number(since) : null, /^\d+$/.test(limit) ? Number(limit) : events.MAX)
+    return json({ ...journal, todo: todo.list(), todoErrors: todo.errors() })
   }
   if (p === '/api/perf') return json(perflog.usage())
   if (p === '/api/perf/report') {
@@ -575,6 +577,15 @@ async function apiWrite(req: Req, method: string): Promise<Res> {
   }
   if (p === '/api/import/preview' || p === '/api/import/apply') {
     const b = body(req) || {}
+    // Un seul import pour les deux formats : une sauvegarde simple se prévisualise sans mot de passe.
+    const plain = p.endsWith('/preview') ? fullexport.asBackup(b.file) : null
+    if (plain) {
+      try {
+        return json(fullexport.summaryOfBackup(plain))
+      } catch (e) {
+        return err(req, 422, (e as Error).message)
+      }
+    }
     let payload: fullexport.Payload
     try {
       payload = fullexport.open(b.file, b.password)
@@ -590,6 +601,7 @@ async function apiWrite(req: Req, method: string): Promise<Res> {
       return err(req, 422, (e as Error).message)
     }
     basecamp.resetAll()
+    trello.resetAll()
     reloadAll()
     return json({ ok: true, ...done })
   }

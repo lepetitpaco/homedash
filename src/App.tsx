@@ -30,6 +30,7 @@ import SearchResults from './components/SearchResults'
 import Section, { type SectionCtx } from './components/Section'
 import SettingsPage from './components/SettingsPage'
 import Tabs, { type StripSize, type Tab, type TabId, type TabLook } from './components/Tabs'
+import ExtensionBar from './components/ExtensionBar'
 import TopBar from './components/TopBar'
 import { useConfigState, type SaveState } from './hooks/useConfigState'
 import { useContextMenus } from './hooks/useContextMenus'
@@ -69,6 +70,9 @@ import { SEARCH_SCOPES, useSearch } from './hooks/useSearch'
 import { useTabs } from './hooks/useTabs'
 import { useUsage } from './hooks/useUsage'
 import { useEvents, type HdEvent } from './lib/events'
+import { levelOf, todoCount } from './lib/bellPrefs'
+import { useSiteMessages } from './lib/useSiteMessages'
+import { isIgnored, unreadLine, useIgnored } from './lib/todoIgnore'
 import { lateCount, useBasecamp, type BcFound, type BcTask } from './lib/basecamp'
 import { bcKey, issuesByTask, whereOf, type IssueTask } from './lib/bcIssues'
 import { lateCount as trLateCount, useTrello, type TrCard } from './lib/trello'
@@ -784,6 +788,15 @@ export default function App() {
     return off
   }, [raw])
   const events = useEvents(inApp, eventsOff, cfg?.ui.bellKinds)
+  // Le compteur de la cloche (#204) : « À faire » seulement, notifs Basecamp / Trello non lues comprises, sans les ignorées.
+  const todoIgnored = useIgnored()
+  const unreadOf = (source: 'bc' | 'tr', data: { enabled: boolean; unreads?: { id: string | number; ts?: number | null }[] } | null | undefined) =>
+    data?.enabled && levelOf(cfg?.ui.bellKinds, `${source}-notif`) === 'notify'
+      ? (data.unreads ?? []).filter((n) => !isIgnored(unreadLine(source, n), todoIgnored.ignored)).length
+      : 0
+  const bellCount =
+    todoCount(events.todo.filter((t) => !isIgnored(t, todoIgnored.ignored)), cfg?.ui.bellKinds) + unreadOf('bc', bc.data) + unreadOf('tr', tr.data)
+  const siteMessages = useSiteMessages(allTabs, guestTab, tabSessions)
   // ⌘R sur un onglet natif (appli 2.0) : relire GitHub, le disque et Basecamp,
   // sans recharger la page ni remonter les sites (issue #63).
   const ghRefresh = gh.refresh
@@ -806,10 +819,9 @@ export default function App() {
     void loadNotes().then(setNotes)
   }, [])
 
-  // Non-lus du journal dans le titre et l'icône de l'onglet du navigateur : même
-  // compteur que la cloche, effacé quand on ouvre son panneau ou l'historique.
+  // Le compteur de la cloche aussi dans le titre et l'icône de l'onglet du navigateur.
   const markEvents = events.markSeen
-  useEffect(() => setUnread(events.unseen), [events.unseen])
+  useEffect(() => setUnread(bellCount), [bellCount])
   useEffect(() => setPerfLog(cfg?.ui.perfLog === true), [cfg?.ui.perfLog])
   useEffect(() => setIconProvider(cfg?.ui.faviconProvider), [cfg?.ui.faviconProvider])
   // Menu de l'appli (Réglages…, Aide → Nouveautés / Guide) : la bonne page de Réglages.
@@ -891,11 +903,11 @@ export default function App() {
     0,
   )
   // Ce qu'elle compte se règle dans Réglages → Notifications (issue #4).
-  const dockCount = (cfg?.ui.badgeTabs !== false ? tabUnread : 0) + (cfg?.ui.badgeBell !== false ? events.unseen : 0)
+  const dockCount = (cfg?.ui.badgeTabs !== false ? tabUnread : 0) + (cfg?.ui.badgeBell !== false ? bellCount : 0)
   useEffect(() => desktop?.setBadge(dockCount), [dockCount])
   useEffect(() => {
     if (tab === 'events') markEvents()
-  }, [tab, markEvents, events.unseen])
+  }, [tab, markEvents, events.latest])
 
   // --- index à plat ---------------------------------------------------------
   const links: FlatLink[] = useMemo(() => {
@@ -2497,6 +2509,15 @@ export default function App() {
       items.push({ icon: '→', label: 'Suivant', disabled: !m.canForward, onSelect: () => act(m.id, 'forward') })
       items.push({ icon: '↻', label: 'Recharger', hint: keys('R', !reloadSwap), onSelect: () => act(m.id, 'reload') })
     }
+    if (m.extensions?.length) {
+      section('Extensions')
+      for (const x of m.extensions)
+        items.push({
+          label: `${'\u2003'.repeat(x.depth)}${x.label}`,
+          disabled: !x.enabled,
+          onSelect: () => void desktop?.extensions?.({ action: 'menu', key: x.key }),
+        })
+    }
     const from = fromGuest(m.id)
     // x / y d'Electron : déjà dans la fenêtre (pas dans la webview).
     menus.openMenu({
@@ -2751,6 +2772,17 @@ export default function App() {
       {focus ? <div className="topbar-hot" aria-hidden="true" /> : null}
       <TopBar
         site={view.startsWith('x:')}
+        extensions={
+          <ExtensionBar
+            view={view.startsWith('x:') && !split ? view : null}
+            guests={guestTab}
+            onManage={() => {
+              search.setQuery('')
+              showSettingsSection('set-tabs:extensions')
+              selectTab('settings')
+            }}
+          />
+        }
         focus={view.startsWith('x:') || !!split ? { on: focus, toggle: toggleFocus } : undefined}
         unread={(() => {
           // Barres masquées : les compteurs des sites ne se voient plus nulle part (issue #130).
@@ -2844,7 +2876,21 @@ export default function App() {
           <>
             <EventBell
               events={events.events}
-              unseen={events.unseen}
+              todo={events.todo}
+              todoErrors={events.todoErrors}
+              ignored={todoIgnored.ignored}
+              onIgnore={todoIgnored.ignore}
+              onRestore={todoIgnored.restore}
+              count={bellCount}
+              latest={events.latest}
+              prefs={cfg?.ui.bellKinds}
+              messages={siteMessages.messages}
+              onOpenMessage={(m) => {
+                siteMessages.drop(m.key)
+                search.setQuery('')
+                selectTab(tabKey(m.tab))
+              }}
+              onClearMessages={siteMessages.clear}
               seen={events.seen}
               error={events.error}
               onOpen={events.markSeen}

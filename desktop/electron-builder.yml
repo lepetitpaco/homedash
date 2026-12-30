@@ -1,6 +1,7 @@
 # Construction de l'appli par GitHub Actions (.github/workflows/release.yml).
 # `app/` est assemblé par assemble.sh : coquille Electron, serveur compilé,
-# front, CHANGELOG et GUIDE. Aucune dépendance à l'exécution.
+# front, CHANGELOG et GUIDE. À l'exécution, seulement les deux paquets des extensions
+# de sites (app/node_modules, JavaScript pur : rien à recompiler).
 appId: com.lepetitpaco.homedash # ne plus changer : macOS et Windows y rattachent autorisations et épingles
 productName: homedash
 copyright: lepetitpaco
@@ -10,6 +11,7 @@ directories:
   buildResources: build
 # Pas d'archive asar : le serveur (modules ESM) est lancé tel quel dans un utilityProcess.
 asar: false
+npmRebuild: false
 electronLanguages: [fr, en]
 mac:
   target:

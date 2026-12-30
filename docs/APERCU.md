@@ -93,7 +93,9 @@ issue GitHub.
 
 ![Les notifications](screenshots/cloche.jpg)
 
-CI cassée ou réparée, PR mergée, Renovate, branche locale à nettoyer, nouvelle version de homedash.
+En trois zones : **À faire** (la seule comptée : revue demandée, CI en échec, Renovate en échec, rapport à publier, branches
+à nettoyer…), **Messages** (les notifications de tes sites, appli de bureau) et **Activité** (PR mergée, commentaires,
+mentions, nouvelle version de homedash).
 
 ## Réglages
 
@@ -103,4 +105,4 @@ Un site par ligne, avec sa mémoire ; un clic l'ouvre. Le catalogue ajoute un si
 
 ![Réglages → Sauvegardes](screenshots/sauvegardes.jpg)
 
-Sauvegardes automatiques chaque jour et avant chaque mise à jour, ménage en quelques clics.
+Sauvegardes automatiques quand quelque chose a changé (au plus une par jour) et avant chaque mise à jour, ménage en quelques clics.

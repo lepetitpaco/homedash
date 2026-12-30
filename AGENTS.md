@@ -10,7 +10,8 @@ L'essentiel, au cas où :
 - **Avant de toucher une fonctionnalité principale** (liste dans `CLAUDE.md`), arrête-toi et préviens :
   « ⚠️ Attention : ceci change *<fonctionnalité>* : *<effet pour les utilisateurs>*. Tout le monde
   l'aura à sa prochaine mise à jour. On continue ? » N'écris rien sans un « oui » explicite.
-- Zéro dépendance au runtime (Node seul pour `server/`, React seul, Electron seul pour `desktop/`) ; l'onglet Local n'écrit ni n'exécute rien ;
+- Zéro dépendance au runtime (Node seul pour `server/`, React seul, Electron seul pour `desktop/`, à part les deux
+  bibliothèques d'extensions, seule exception : voir `CLAUDE.md`) ; l'onglet Local n'écrit ni n'exécute rien ;
   les jetons ne quittent jamais `data/secrets.json` ; `data/` n'est jamais écrasé ni versionné.
 - Branches : `<qui>/<type>/<nom>` (`paco/feature/catalogue-sites`), type parmi `feature`, `fix`, `refactor`, `docs`,
   `chore` (détail dans `CLAUDE.md`).

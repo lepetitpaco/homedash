@@ -4,7 +4,7 @@
  * Elle embarque tout : le front et le serveur (server.js, dans un
  * utilityProcess). La page garde son adresse http://localhost:7777, servie par
  * l'appli elle-même, sans aucun port ouvert. Mode dev : HOMEDASH_URL (par
- * exemple http://localhost:7778, le Docker de dev) charge une autre adresse et
+ * exemple http://localhost:24000, le Docker de dev) charge une autre adresse et
  * le serveur embarqué ne démarre pas.
  *
  * Ce qu'elle apporte à la page : des <webview> pour les onglets perso. Une page
@@ -13,13 +13,18 @@
  * soumis à aucun refus. La page détecte l'appli (`window.homedashDesktop`,
  * posé par preload.js) et choisit seule webview ou iframe.
  */
-const { app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, nativeImage, session, shell, ipcMain, webContents } = require('electron')
+const { app, BrowserWindow, Menu, Notification, Tray, clipboard, dialog, nativeImage, session, shell, ipcMain, webContents, powerMonitor } = require('electron')
 const { execFile, execFileSync } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const server = require('./server')
 const { afterStart, runUpdate } = require('./updater')
+const { cpuMeter, processKind } = require('./cpumeter')
 const adapters = require('./site-adapters')
+const createExtensions = require('./extensions')
+const { isFileUrl, isFileView, isHomedashServer } = require('./extension-rules')
+const siteNotif = require('./site-notif')
+const { cookieDetails, keeper } = require('./session-keep')
 
 // Profil à part (tests, seconde instance) : HOMEDASH_PROFILE=/un/dossier. Sans
 // lui, ~/Library/Application Support/homedash (Mac), %APPDATA%\homedash (Windows).
@@ -41,6 +46,8 @@ const appIcon = () => {
 /** Identifiant de l'appli pour macOS et Windows (notifications, barre des tâches). Ne plus le changer. */
 const APP_ID = 'com.lepetitpaco.homedash'
 const OWN_PARTITION = /^persist:homedash-tabs-[a-z0-9-]{1,40}$/
+// Les fichiers du disque de Mes sites : leur session à eux, sans extension, seule à recevoir `/api/file` (#203).
+const FILES_PARTITION = 'persist:homedash-files'
 
 function settingsFile() {
   return path.join(app.getPath('userData'), 'desktop.json')
@@ -455,6 +462,10 @@ function createWindow() {
   )
   win.on('resize', remember)
   win.on('move', remember)
+  win.on('hide', () => void keepTabSessions())
+  win.on('minimize', () => void keepTabSessions())
+  // Windows : fermeture de session ou extinction, sans `before-quit`.
+  win.on('session-end', () => void keepTabSessions())
 
   // Mac et Windows : fermer la fenêtre la cache, l'appli continue (pastilles,
   // cloche, sondages). Seul « Quitter » l'arrête (Dock, ou icône près de l'horloge).
@@ -499,6 +510,7 @@ function createWindow() {
   // Une <webview> ne s'attache qu'à nos conditions : jamais de Node, jamais de
   // preload, toujours la session partagée, et seulement une page web ou un
   // fichier servi par homedash.
+  let firstSrc = null
   wc.on('will-attach-webview', (e, prefs, params) => {
     // Seul preload admis : le nôtre (boutons précédent / suivant de la souris),
     // en monde isolé, sans rien exposer au site.
@@ -508,11 +520,30 @@ function createWindow() {
     prefs.contextIsolation = true
     prefs.sandbox = true
     // La page choisit la session d'un onglet, mais seulement parmi les nôtres.
-    params.partition = OWN_PARTITION.test(params.partition || '') ? params.partition : PARTITION
-    setupTabsSession(params.partition)
+    // Un fichier du disque : toujours dans sa session, quoi que la page demande.
+    if (isFileUrl(params.src, HOME)) {
+      params.partition = FILES_PARTITION
+      setupFilesSession()
+    } else {
+      params.partition = OWN_PARTITION.test(params.partition || '') ? params.partition : PARTITION
+      // Premier site d'une session : ses extensions se chargent pendant qu'il navigue (voir did-attach-webview).
+      if (!ready.has(params.partition)) firstSrc = { partition: params.partition, src: params.src }
+      setupTabsSession(params.partition)
+    }
+    // C'est `prefs` qu'Electron lit pour créer la webview : changer `params` seul ne change rien.
+    prefs.partition = params.partition
     if (!isWeb(params.src || '')) e.preventDefault()
   })
   wc.on('did-attach-webview', (_e, guest) => {
+    const files = guest.session === session.fromPartition(FILES_PARTITION)
+    // Une page ne mène qu'au web ; la session des fichiers, qu'à des fichiers (un lien web part ailleurs).
+    const bound = (e, url) => {
+      if (files ? isFileUrl(url, HOME) : !/^(file|chrome|chrome-extension):/i.test(url)) return
+      e.preventDefault()
+      if (files && isWeb(url)) void route(url, guest.id, false)
+    }
+    guest.on('will-navigate', bound)
+    guest.on('will-redirect', (e, url, _inPlace, isMainFrame) => isMainFrame && bound(e, url))
     guest.setWindowOpenHandler(({ url: raw, disposition, features }) => {
       const url = unwrap(raw)
       // Fenêtre surgissante de connexion Google (window.open, « Se connecter
@@ -533,7 +564,7 @@ function createWindow() {
       // « Se connecter » ouvert en nouvel onglet (workspace.google.com →
       // accounts.google.com) : dans l'onglet lui-même, sinon la connexion se
       // ferait dans le navigateur et pas dans homedash.
-      if (isAuth(url)) {
+      if (isAuth(url) && !files) {
         void guest.loadURL(url)
         return { action: 'deny' }
       }
@@ -548,6 +579,16 @@ function createWindow() {
     guests.add(guest.id)
     watchSiteSwitch(guest)
     watchFocusKey(guest)
+    extensions.addGuest(guest)
+    // Une extension à `webRequest` ou `declarativeNetRequest` chargée pendant la toute première navigation d'une
+    // session la fige (page vide, chargement sans fin, constaté) : une fois les extensions là, on la relance.
+    const first = firstSrc && guest.session === session.fromPartition(firstSrc.partition) ? firstSrc : null
+    if (first) {
+      firstSrc = null
+      void extensions.prepare(first.partition).then(() => {
+        if (!guest.isDestroyed() && !guest.getURL()) void guest.loadURL(first.src).catch(() => undefined)
+      })
+    }
     guest.on('dom-ready', () => sendSplitConfig(guest))
     guest.once('destroyed', () => guests.delete(guest.id))
     // Un site se met à émettre du son, ou s'arrête : 🔊 sur son onglet.
@@ -567,6 +608,7 @@ function createWindow() {
         editable: !!p.isEditable,
         canBack: guest.navigationHistory.canGoBack(),
         canForward: guest.navigationHistory.canGoForward(),
+        extensions: extensions.menuItems(guest, p),
       }
       void win?.webContents
         .executeJavaScript(`window.__homedashMenu ? window.__homedashMenu(${JSON.stringify(info)}) : false`, true)
@@ -576,7 +618,7 @@ function createWindow() {
 
   // Mode dev : l'éclair passe à l'orange (Dock, barre des tâches) pour ne pas confondre les deux appli.
   if (DEV) wc.once('did-finish-load', () => void devIcon())
-  void extensionsReady().finally(() => win?.loadURL(HOME))
+  void extensions.ready().finally(() => win?.loadURL(HOME))
 }
 
 /** L'icône en orange, dessinée par la page (le processus principal n'a pas de quoi teinter une image). */
@@ -603,14 +645,35 @@ async function devIcon() {
 
 const ready = new Set()
 
+/** La session des fichiers de Mes sites : `/api/file` et rien d'autre de homedash, aucune extension. */
+let filesReady = false
+function setupFilesSession() {
+  if (filesReady) return
+  filesReady = true
+  const s = session.fromPartition(FILES_PARTITION)
+  if (!DEV) server.serve(s, true)
+  // Une page HTML locale affiche, elle ne lit pas : de homedash, ses scripts n'obtiennent rien.
+  s.webRequest.onBeforeRequest((details, done) => done({ cancel: isServer(details.url) && !isFileView({ ...details, frame: details.frame?.url }, HOME) }))
+  const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
+  s.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)))
+  s.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
+}
+
+/**
+ * Les ports où le serveur de homedash peut répondre sur le réseau : accès navigateur (7777), Docker de dev (24000,
+ * refusé même dans l'appli ordinaire : il tourne à côté d'elle).
+ */
+const SERVER_PORTS = [...new Set(['7777', '24000', process.env.HOMEDASH_BROWSER_PORT, DEV && (new URL(DEV).port || (DEV.startsWith('https') ? '443' : '80'))].filter(Boolean))]
+const isServer = (url) => isHomedashServer(url, SERVER_PORTS, process.env.HOMEDASH_HOSTS)
+
 /** UA et permissions d'une session d'onglets, une fois par session. */
 function setupTabsSession(partition) {
   if (ready.has(partition)) return
   ready.add(partition)
   const s = session.fromPartition(partition)
-  // Mes sites peut afficher un fichier du disque (http://localhost:7777/api/file) :
-  // c'est la seule adresse de homedash qu'un onglet atteint.
-  if (!DEV) server.serve(s, true)
+  // Ni un site ni une extension n'atteint homedash (API, fichiers du disque), redirections comprises. Surtout pas
+  // de `protocol.handle` ici : ce qu'il relaie échappe à `webRequest` et au CORS.
+  s.webRequest.onBeforeRequest((details, done) => done({ cancel: isServer(details.url) }))
   // UA honnête par défaut ; celui de Chrome pour les requêtes vers Google
   // (pages, cadres, redirections) — et pour leur navigator.userAgent, plus bas.
   const honest = s.getUserAgent()
@@ -630,124 +693,9 @@ function setupTabsSession(partition) {
   const allowed = new Set(['notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'media'])
   s.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)))
   s.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
-  void loadExtensions(partition)
-}
-
-// ── Extensions de navigateur dans les sites (issue #132) ────────────────────
-// Dossiers d'extensions non empaquetées choisis dans Réglages → Mes sites, gardés dans desktop.json
-// (des chemins de cette machine : ni dans config.json, ni dans les sauvegardes). Chargées dans chaque
-// session de sites, jamais dans celle de homedash. Vide par défaut. Electron 44 : content scripts,
-// storage.local, runtime ; ni icône, ni clic droit, ni storage.sync (erreur à l'appel), ni
-// permissions. Sa popup ou sa page d'options s'ouvre à part, ⚙ dans Réglages (openExtSettings).
-const EXT_MAX = 20
-/** partition → (dossier → id de l'extension chargée) */
-const extLoaded = new Map()
-/** dossier → { name, version, error } du dernier chargement */
-const extStatus = new Map()
-const extQueue = new Map()
-
-function extPaths() {
-  const v = readSettings().extensions
-  return Array.isArray(v) ? v.filter((p) => typeof p === 'string' && path.isAbsolute(p)).slice(0, EXT_MAX) : []
-}
-
-/** Charge dans cette session les extensions pas encore chargées ; une file par session. */
-function loadExtensions(partition) {
-  const run = async () => {
-    const api = session.fromPartition(partition).extensions
-    if (!api) return
-    const mine = extLoaded.get(partition) ?? new Map()
-    extLoaded.set(partition, mine)
-    for (const p of extPaths()) {
-      if (mine.has(p)) continue
-      try {
-        const ext = await api.loadExtension(p)
-        mine.set(p, ext.id)
-        extStatus.set(p, { name: ext.name, version: ext.version, error: '', ...settingsPage(ext.manifest) })
-      } catch (err) {
-        extStatus.set(p, { name: path.basename(p), version: '', error: String(err?.message || err) })
-      }
-    }
-  }
-  const next = (extQueue.get(partition) ?? Promise.resolve()).then(run, run)
-  extQueue.set(partition, next)
-  return next
-}
-
-/** Ses réglages : la popup de son icône, sinon sa page d'options (chemin dans l'extension). */
-function settingsPage(m) {
-  const popup = (m?.action || m?.browser_action || {}).default_popup
-  const options = m?.options_page || m?.options_ui?.page
-  const page = String(popup || options || '').replace(/^\/+/, '')
-  return page && !page.includes('..') ? { settings: page, popup: !!popup } : {}
-}
-
-/** Fenêtres de réglages ouvertes, par id d'extension : un 2e clic ramène la même devant. */
-const extWindows = new Map()
-
-/**
- * Réglages d'une extension dans leur fenêtre, sur la session commune des sites : c'est là que ses
- * content scripts lisent storage.local (les comptes ont chacun leur stockage, non réglés ici).
- * Sans Node ; navigation limitée à l'extension, un lien web part dans le navigateur.
- */
-function openExtSettings(id, page, name, popup) {
-  const open = extWindows.get(id)
-  if (open && !open.isDestroyed()) {
-    open.show()
-    open.focus()
-    return
-  }
-  const base = `chrome-extension://${id}/`
-  const w = new BrowserWindow({
-    // Une popup prend sa taille une fois chargée (plus bas) ; une page d'options, celle d'un onglet.
-    width: popup ? 800 : 900,
-    height: popup ? 600 : 720,
-    minWidth: 240,
-    minHeight: 200,
-    show: false,
-    title: name,
-    parent: win ?? undefined,
-    autoHideMenuBar: true,
-    webPreferences: { session: session.fromPartition(PARTITION), sandbox: true, contextIsolation: true, nodeIntegration: false },
-  })
-  w.webContents.setWindowOpenHandler(({ url }) => {
-    if (isWeb(url)) void shell.openExternal(url)
-    return { action: 'deny' }
-  })
-  w.webContents.on('will-navigate', (e, url) => {
-    if (url.startsWith(base)) return
-    e.preventDefault()
-    if (isWeb(url)) void shell.openExternal(url)
-  })
-  // Le titre reste le nom de l'extension (sa page peut n'en avoir aucun).
-  w.on('page-title-updated', (e) => e.preventDefault())
-  w.on('closed', () => extWindows.delete(id))
-  extWindows.set(id, w)
-  w.once('ready-to-show', () => w.show())
-  if (popup)
-    // Comme Chrome : la popup à la largeur de son contenu (souvent fixée en CSS), 600 de haut, 800 × 600 au plus ;
-    // au-delà, elle défile. (La taille « préférée » de Chromium figeait la fenêtre sous Electron 44.)
-    w.webContents.once('did-finish-load', () => {
-      w.webContents
-        .executeJavaScript(
-          // bord droit du contenu + sa marge + la barre de défilement verticale : sans elles, une barre horizontale
-          '(() => { const b = document.body, r = b.getBoundingClientRect(); return r.width < innerWidth - 20 ? r.right + parseFloat(getComputedStyle(b).marginRight || 0) + innerWidth - document.documentElement.clientWidth : 0 })()',
-        )
-        .then((cw) => {
-          if (w.isDestroyed()) return
-          const width = Math.max(240, cw > 0 && cw <= 800 ? Math.ceil(cw) : 420)
-          w.setContentSize(width, 600)
-          w.center()
-          // Ce qui dépasse encore (la barre verticale prend sa place au contenu) : élargie d'autant, une fois.
-          return new Promise((ok) => setTimeout(ok, 250))
-            .then(() => (w.isDestroyed() ? 0 : w.webContents.executeJavaScript('document.documentElement.scrollWidth - document.documentElement.clientWidth')))
-            .then((over) => {
-              if (!w.isDestroyed() && over > 0 && over < 80) w.setContentSize(Math.min(800, width + over), 600)
-            })
-        })
-        .catch(() => undefined)
-    })
-  void w.loadURL(base + page)
+  // Copie des notifications des sites pour la cloche (site-notif.js, #204).
+  siteNotif.attach(s, partition, { guests, send: (msg) => win && !win.isDestroyed() && win.webContents.send('homedash:site-notification', msg) })
+  void extensions.prepare(partition)
 }
 
 /** Sessions de sites déjà connues sur ce disque : la commune et celles des comptes. */
@@ -761,32 +709,18 @@ function knownTabPartitions() {
   return [PARTITION, ...names.map((n) => `persist:${n}`).filter((p) => OWN_PARTITION.test(p))]
 }
 
-/**
- * Au démarrage, avant la page : les sites montés tout de suite (non-lus) ont déjà leurs extensions.
- * Rien à faire sans extension ; jamais plus de 3 s d'attente.
- */
-function extensionsReady() {
-  if (!extPaths().length) return Promise.resolve()
-  const all = knownTabPartitions().map((p) => {
-    setupTabsSession(p)
-    return extQueue.get(p) ?? loadExtensions(p)
-  })
-  return Promise.race([Promise.all(all), new Promise((ok) => setTimeout(ok, 3000))])
-}
-
-function extList() {
-  return extPaths().map((p) => {
-    const st = extStatus.get(p) ?? {}
-    return {
-      path: p,
-      name: st.name ?? path.basename(p),
-      version: st.version ?? '',
-      error: st.error ?? '',
-      settings: !!st.settings,
-      loaded: [...extLoaded.values()].some((m) => m.has(p)),
-    }
-  })
-}
+// ── Extensions de navigateur dans les sites (#132, #203) ────────────────────
+// Sessions de sites seulement, jamais celle de homedash : voir extensions.js.
+const extensions = createExtensions({
+  win: () => win,
+  guests,
+  sitePartition: PARTITION,
+  setupSite: (p) => setupTabsSession(p),
+  sites: () => ready,
+  knownSites: () => knownTabPartitions(),
+  fromHome: (e) => fromHome(e),
+  userAgent: chromeUA,
+})
 
 // ── Appli de dev : changer de branche ───────────────────────────────────────
 // Le container sert le dossier du dépôt à chaud : changer de branche ici suffit.
@@ -1028,7 +962,7 @@ async function firstRun() {
         (found
           ? `Une installation Docker de homedash a été trouvée :\n${found}\n\nReprendre ses données (liens, notes, comptes, jetons, sauvegardes) ? Elles sont copiées : l'original n'est pas touché.`
           : "Tu avais homedash avec Docker ? Choisis son dossier « data » pour reprendre tes données (copiées, l'original n'est pas touché).") +
-        '\n\nDepuis une autre machine : commence à zéro, puis Réglages → Sauvegardes → importer un export complet.',
+        '\n\nDepuis une autre machine : commence à zéro, puis Réglages → Sauvegardes → Importer un fichier….',
       buttons: found ? ['Reprendre ces données', 'Choisir un autre dossier…', 'Commencer à zéro'] : ['Choisir le dossier data…', 'Commencer à zéro'],
       defaultId: 0,
       cancelId: found ? 2 : 1,
@@ -1191,55 +1125,6 @@ ipcMain.handle('homedash:tab-memory', (e) => {
   return { total_mb: Math.round(metrics.reduce((s, m) => s + m.memory.workingSetSize / 1024, 0)), tabs }
 })
 
-/** Réglages → Mes sites → Extensions (#132) : lister, ajouter (choix du dossier), retirer, recharger les sites, ⚙ réglages. */
-ipcMain.handle('homedash:extensions', async (e, req) => {
-  if (!fromHome(e)) return null
-  const action = String(req?.action || 'list')
-  if (action === 'add') {
-    const pick = await dialog.showOpenDialog(win, {
-      title: "Dossier de l'extension",
-      message: "Choisis le dossier qui contient manifest.json (l'extension non empaquetée).",
-      properties: ['openDirectory'],
-    })
-    const p = pick.canceled ? '' : pick.filePaths[0] || ''
-    if (!p) return { list: extList() }
-    if (!fs.existsSync(path.join(p, 'manifest.json')))
-      return { list: extList(), error: "Ce dossier n'a pas de manifest.json : choisis celui de l'extension, qui le contient." }
-    const cur = extPaths()
-    if (cur.length >= EXT_MAX) return { list: extList(), error: `${EXT_MAX} extensions au plus.` }
-    if (!cur.includes(p)) writeSettings({ extensions: [...cur, p] })
-    await Promise.all([...ready].map((part) => loadExtensions(part)))
-  } else if (action === 'remove') {
-    const p = String(req?.path || '')
-    writeSettings({ extensions: extPaths().filter((x) => x !== p) })
-    for (const [part, mine] of extLoaded) {
-      const id = mine.get(p)
-      if (!id) continue
-      extWindows.get(id)?.close()
-      try {
-        session.fromPartition(part).extensions.removeExtension(id)
-      } catch {
-        /* déjà partie */
-      }
-      mine.delete(p)
-    }
-    extStatus.delete(p)
-  } else if (action === 'settings') {
-    const p = String(req?.path || '')
-    if (!extPaths().includes(p)) return { list: extList() }
-    setupTabsSession(PARTITION)
-    await loadExtensions(PARTITION)
-    const id = extLoaded.get(PARTITION)?.get(p)
-    const st = extStatus.get(p)
-    if (!id || !st?.settings) return { list: extList(), error: "Cette extension n'a pas de réglages à ouvrir." }
-    openExtSettings(id, st.settings, st.name || path.basename(p), st.popup)
-  } else if (action === 'reload') {
-    // Un content script ne s'applique qu'au prochain chargement de la page.
-    for (const id of guests) webContents.fromId(id)?.reload()
-  }
-  return { list: extList() }
-})
-
 ipcMain.handle('homedash:clear-data', async (e, req) => {
   if (!fromHome(e)) return false
   const partition = String(req?.partition || '')
@@ -1292,19 +1177,7 @@ ipcMain.handle('homedash:cookies-import', async (e, jar) => {
     const s = session.fromPartition(p)
     for (const c of list) {
       try {
-        const host = String(c.domain || '').replace(/^\./, '')
-        await s.cookies.set({
-          url: `${c.secure ? 'https' : 'http'}://${host}${c.path || '/'}`,
-          name: c.name,
-          value: c.value,
-          // Cookie d'hôte : pas de domaine, sinon il deviendrait valable pour les sous-domaines.
-          ...(c.hostOnly ? {} : { domain: c.domain }),
-          path: c.path,
-          secure: !!c.secure,
-          httpOnly: !!c.httpOnly,
-          ...(c.expirationDate ? { expirationDate: c.expirationDate } : {}),
-          ...(c.sameSite && c.sameSite !== 'unspecified' ? { sameSite: c.sameSite } : {}),
-        })
+        await s.cookies.set(cookieDetails(c))
         ok++
       } catch {
         failed++
@@ -1494,17 +1367,28 @@ ipcMain.on('homedash:notif-settings', (e) => {
 // chaque onglet perso, envoyés au serveur qui les écrit dans data/perf/
 // (perflog.py). Des noms d'onglets et de domaines, jamais d'adresse complète.
 const PERF_EVERY = 5 * 60 * 1000
+// Un lecteur par usage : chacun sa propre fenêtre de mesure (cpumeter.js).
+const CORES = require('node:os').cpus().length || 1
+const sampleCpu = cpuMeter(CORES, PERF_EVERY * 1.5)
+const spikeCpu = cpuMeter(CORES, 60 * 1000)
+// Fenêtre cachée ou montrée depuis le dernier relevé : sa moyenne n'est ni « visible » ni « cachée ».
+let stateChanged = false
+const r1 = (x) => Math.round(x * 10) / 10
 
 function postPerf(record) {
   call('POST', '/api/perf', { source: 'app', ...record }).catch(() => undefined) // serveur arrêté : la mesure est perdue, rien de grave
 }
 
-async function perfSample(kind = 'sample', extra = {}) {
+async function perfSample(kind = 'sample', extra = {}, usage = null) {
   if (!win || win.isDestroyed()) return
   const metrics = app.getAppMetrics()
+  const use = usage || sampleCpu(metrics) // un pic garde les 30 s du guetteur ; null : pas de mesure (réveil)
+  const share = (m) => use?.get(m.pid) || 0
+  const mixed = stateChanged
+  if (!usage) stateChanged = false
   const byPid = new Map(metrics.map((m) => [m.pid, m]))
   const mb = (m) => (m ? Math.round(m.memory.workingSetSize / 1024) : null) // Ko → Mo
-  const cpu = (m) => (m ? Math.round(m.cpu.percentCPUUsage * 10) / 10 : null)
+  const cpu = (m) => (m && use ? r1(share(m)) : null)
   // Nom et compte de chaque onglet : la page les connaît (webview → onglet).
   let names = {}
   try {
@@ -1526,16 +1410,26 @@ async function perfSample(kind = 'sample', extra = {}) {
       host = ''
     }
     const n = names[id] || {}
-    tabs.push({ tab: n.label || host, account: n.account || null, host, pid, mb: mb(byPid.get(pid)), cpu: cpu(byPid.get(pid)) })
+    const t = { tab: n.label || host, account: n.account || null, host, pid, mb: mb(byPid.get(pid)), cpu: cpu(byPid.get(pid)) }
+    if (g.isCurrentlyAudible()) t.audible = true
+    tabs.push(t)
   }
   // Deux onglets du même site et du même compte peuvent partager un processus.
   for (const t of tabs) if (pids.get(t.pid) > 1) t.shared = true
   const byType = (type) => metrics.filter((m) => m.type === type).reduce((s, m) => s + mb(m), 0)
+  const kinds = { page: win.webContents.getOSProcessId(), guests: pids, server: 'homedash-server' }
+  const cpuBy = {}
+  for (const m of metrics) {
+    const k = processKind(m, kinds)
+    cpuBy[k] = (cpuBy[k] || 0) + share(m)
+  }
+  for (const k in cpuBy) cpuBy[k] = r1(cpuBy[k])
   postPerf({
     kind,
     ...extra,
     total_mb: metrics.reduce((s, m) => s + mb(m), 0),
-    cpu: Math.round(metrics.reduce((s, m) => s + m.cpu.percentCPUUsage, 0) * 10) / 10,
+    ...(use ? { cpu: r1(metrics.reduce((s, m) => s + share(m), 0)), cpu_by: cpuBy } : {}),
+    ...(mixed ? { mixed: true } : {}),
     procs: metrics.length,
     page_mb: mb(byPid.get(win.webContents.getOSProcessId())),
     main_mb: byType('Browser'),
@@ -1553,12 +1447,13 @@ let lastSpike = 0
 function watchSpikes() {
   const metrics = app.getAppMetrics()
   const total = metrics.reduce((s, m) => s + m.memory.workingSetSize / 1024, 0)
-  const cpu = metrics.reduce((s, m) => s + m.cpu.percentCPUUsage, 0)
+  const use = spikeCpu(metrics)
+  const cpu = metrics.reduce((s, m) => s + (use?.get(m.pid) || 0), 0)
   const grew = lastTotal ? total - lastTotal : 0
   lastTotal = total
   if ((cpu < 80 && grew < 400) || Date.now() - lastSpike < 5 * 60 * 1000) return
   lastSpike = Date.now()
-  void perfSample('spike', { reason: cpu >= 80 ? 'cpu' : 'memoire', grew_mb: Math.round(grew) })
+  void perfSample('spike', { reason: cpu >= 80 ? 'cpu' : 'memoire', grew_mb: Math.round(grew) }, use)
 }
 
 // ── Cycle de vie ────────────────────────────────────────────────────────────
@@ -1577,6 +1472,11 @@ async function unloadGuests(ms = 1500) {
     new Promise((r) => setTimeout(r, ms)),
   ])
 }
+
+/** Sites ouverts depuis le lancement : leurs connexions gardées pour la prochaine fois (session-keep.js). */
+const keepTabSessions = keeper(() => [...ready].map((p) => session.fromPartition(p)))
+/** Aussi en route : un plantage ou une extinction ne passent pas par la fermeture. */
+const KEEP_EVERY = 5 * 60 * 1000
 
 /** Recharger homedash (⌘R, après une mise à jour) : les sites fermés proprement d'abord. */
 async function reloadHome() {
@@ -1611,7 +1511,8 @@ if (!app.requestSingleInstanceLock()) {
     if (unloaded) return
     e.preventDefault()
     postPerf({ kind: 'event', event: 'quit' })
-    void unloadGuests().finally(() => {
+    // Après les sites : leur `unload` peut encore écrire un cookie ou un jeton.
+    void unloadGuests().then(keepTabSessions).finally(() => {
       unloaded = true
       server.stop() // le serveur suit l'appli : quitter l'arrête
       app.quit()
@@ -1653,6 +1554,7 @@ if (!app.requestSingleInstanceLock()) {
       })
     }
     setupTabsSession(PARTITION)
+    setInterval(() => void keepTabSessions(), KEEP_EVERY)
     setupMenu()
     // Une branche changée dans le terminal : le menu suit au retour sur l'appli.
     if (REPO_DIR) app.on('browser-window-focus', () => setupMenu())
@@ -1663,6 +1565,14 @@ if (!app.requestSingleInstanceLock()) {
     postPerf({ kind: 'event', event: 'start', version: app.getVersion(), electron: process.versions.electron })
     win.on('hide', () => postPerf({ kind: 'event', event: 'hide' }))
     win.on('show', () => postPerf({ kind: 'event', event: 'show' }))
+    for (const e of ['hide', 'show', 'minimize', 'restore']) win.on(e, () => (stateChanged = true))
+    // Au réveil, les moyennes repartent de maintenant : la veille les diluerait.
+    powerMonitor.on('resume', () => {
+      const metrics = app.getAppMetrics()
+      sampleCpu.rebase(metrics)
+      spikeCpu.rebase(metrics)
+      stateChanged = false
+    })
     setTimeout(() => perfSample(), 60 * 1000) // une première mesure, le temps que tout charge
     setInterval(() => perfSample(), PERF_EVERY)
     setInterval(watchSpikes, 30 * 1000)

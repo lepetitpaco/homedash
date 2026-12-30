@@ -54,7 +54,9 @@ Toute page ou réglage nouveau entre dans `src/lib/settingsIndex.ts` (la recherc
 | pastille | seulement le style « Pastilles » des onglets du haut | |
 | tuiles | les liens épinglés et les plus utilisés de Raccourcis | (disposition de la barre) |
 | compte | une connexion à part pour un même site (pro / perso) | compte de connexion, session |
-| Activité | la cloche et sa page | événements, journal |
+| Activité | la zone jamais comptée de la cloche, et la page qui la détaille | événements, journal |
+| À faire | la zone comptée de la cloche : un état qui attend une action | todo, tâches (celles de Basecamp) |
+| Messages | la zone des notifications des sites | alertes |
 | Local | l'onglet et ses réglages (les dépôts de ton disque) | Dépôts locaux |
 | Raccourcis | la page d'accueil (⚡) | |
 | vue scindée | plusieurs sites côte à côte, rangée dans la barre de gauche comme un site | split, multi-fenêtre |
@@ -150,7 +152,7 @@ jour vient de la 1.x : traduis-la vers la 2.0 au lieu de la recréer.
 | --- | --- |
 | `backend/<x>.py` | `server/<x>.ts` (mêmes routes, mêmes fichiers dans `data/`) |
 | `tests/test_<x>.py` | `tests-ts/<x>.test.ts` (Vitest) |
-| `docker compose up` sur :7777 | dev : `docker-compose.dev.yml` sur :7778 ; utilisateurs : l'appli |
+| `docker compose up` sur :7777 | dev : `docker-compose.dev.yml` sur :24000 ; utilisateurs : l'appli |
 | `git pull` pour mettre à jour | tag `vX.Y.Z` → Release → mise à jour dans l'appli |
 
 Exemple de portage : Trello (PR #65), du Python vers `server/trello.ts` sur le modèle de `server/basecamp.ts`.
@@ -163,7 +165,7 @@ l'appli : [docs/MIGRATION-2.0.md](docs/MIGRATION-2.0.md).
 Node n'est pas requis sur l'hôte, tout passe par Docker :
 
 ```bash
-docker compose -f docker-compose.dev.yml up -d                            # dev : homedash-dev.localhost:7778, à chaud
+docker compose -f docker-compose.dev.yml up -d                            # dev : homedash-dev.localhost:24000, à chaud
 docker run --rm -v "$PWD":/app -w /app node:24-alpine sh -c "apk add -q git; npm run typecheck && npm test"
 sh desktop/build-local.sh [--install]                                     # l'appli, construite sur ce Mac
 node scripts/parity.mjs <ancien> <nouveau>                                # compare deux serveurs (GET seulement)
@@ -176,7 +178,10 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 
 1. **Zéro dépendance au runtime** : Node seul côté serveur (`server/`, TypeScript « effaçable » : lancé
    tel quel en dev, compilé par `tsc` pour l'appli), React seul côté front, Electron seul pour l'appli
-   (`desktop/`, sans paquet npm à l'exécution). Rien du serveur ni du front ne dépend d'Electron : la page
+   (`desktop/`). **Exception, acceptée par l'utilisateur (#203)** : la coquille embarque `electron-chrome-extensions`
+   et `electron-chrome-web-store` (MIT, versions exactes dans `desktop/package.json`, lockfile suivi), parce
+   qu'installer et faire marcher des extensions du Chrome Web Store ne se réécrit pas soi-même ; chargés par
+   `extensions.js` seulement, et seulement quand on s'en sert. Aucune autre sans le même accord. Rien du serveur ni du front ne dépend d'Electron : la page
    marche aussi dans un navigateur (dev, ou « Accès depuis le navigateur »).
 2. **L'onglet Local n'écrit et n'exécute rien.** `gitread.ts` ne fait que des lectures (`readFileSync`,
    `readSync`, `lstat`), sans sous-processus ni commande git (même `git status` écrit). Les commandes
@@ -243,6 +248,22 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 
 **Journal et cloche**
 - `events.ts` est le **seul** endroit qui décide ce qui est un événement ; le front affiche.
+- **Trois zones** (#204) : « À faire » vient de l'état courant (`todo.ts`, plus les non lues Basecamp / Trello), seule
+  comptée ; « Activité » du journal, jamais comptée. Un nouveau type : sa famille dans `bellPrefs.ts` (`todo: true`
+  s'il a une ligne « À faire »). `latestPerPr` se fait **avant** de masquer un type, sinon un état dépassé reparaît.
+- « À faire » ne suit pas l'utilisateur observé dans l'onglet GitHub : mes PRs sortent de la liste complète (`myOpen`).
+- **Illisible n'est pas vide** (401, 403, limite, panne) : les lectures passent par `list()`, qui rend `null` ; on garde les
+  lignes d'avant (seulement celles lues avec ce jeton) et la zone le dit. Une liste jamais lue ne fait aucune
+  nouveauté quand elle revient. Toute nouvelle lecture qui nourrit « À faire » ou le journal suit la même règle, les
+  détails aussi (CI, commentaires d'un rapport : `unread` / `reportUnread`). Une copie en cache rendue pendant une panne
+  compte comme illisible. Deux comptes sur le même dépôt : celui qui lit à jour l'emporte (`reads()`).
+- Mes PRs se comparent à part (`mineFor`) : un collègue affiché ne doit pas faire taire mes échecs. `data.prs` et
+  `data.merged` disent à qui ils sont par `shownUser`, fixé seulement à la fin d'une passe.
+- « Ignorer » une ligne « À faire » (`todoIgnore.ts`, navigateur) vaut pour son `state` seulement.
+- **Messages des sites** (`desktop/site-notif*.js`) : en mémoire seulement : homedash ne les écrit ni sur disque, ni au journal, ni en console (Chromium garde
+  de son côté celles des service workers dans le profil : ne pas promettre « jamais sur disque »).
+  Préchargement de session `frame` **et** `service-worker` (testé sous Electron 44) : sans le second, rien de ce qu'un
+  service worker affiche seul. `Proxy` autour de `Notification` : la notification du système reste celle du site.
 - `seq` (jamais réutilisé, même après `clear()`) et non `ts` pour repérer le nouveau.
 - Amorçage : une section jamais vue ne produit rien (sinon le premier fetch déverse tout l'état).
 - Front : `baseline` (en mémoire, rien notifié au chargement) ≠ `seen` (localStorage, le compteur).
@@ -264,10 +285,13 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   son propre filtre ; elle n'est pas « tout sauf Basecamp ».
 
 **Appli de bureau (`desktop/`)**
+- Connexions des sites (`desktop/session-keep.js`, #201) : l'API d'Electron ne dit pas qu'un cookie est **cloisonné**
+  (CHIPS). Un cookie de session cloisonné reposé avec une date redevient un cookie commun. Toujours passer `sameSite`
+  à `cookies.set` (`unspecified` compris), sinon Electron en choisit un autre.
 - Elle embarque tout (2.0) : `server.js` lance `server/host.js` dans un utilityProcess, et intercepte
   `http://localhost:7777` dans ses sessions (`protocol.handle('http')`) : **aucun port ouvert**, et la page
   garde son origine de toujours (localStorage, connexions, contexte sûr pour notifications et
-  presse-papiers). Les sessions des sites ne reçoivent que `GET /api/file`. Mode dev : `HOMEDASH_URL`
+  presse-papiers). Les sessions des sites ne sont **jamais** interceptées (`webRequest` y annule tout ce qui vise homedash) ; les fichiers de Mes sites ont la leur (`persist:homedash-files`, qui affiche `GET /api/file` et rien d'autre). Mode dev : `HOMEDASH_URL`
   (ou `devUrl` dans desktop.json) charge une autre adresse, le serveur intégré ne démarre pas.
 - Données : `<userData>/data` (`app.getPath('userData')`, dossier `homedash` : même que la 1.x, donc
   sessions des sites gardées). `HOMEDASH_PROFILE=/dossier` : profil à part (tests).
@@ -290,12 +314,40 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   doit savoir qu'une appli ancienne ne l'a pas. UA sans « Electron » : sinon Google refuse sa page de connexion.
 - Comptes : `tab.session` = id de `tabSessions` ; partition `persist:homedash-tabs-<id>` (renommer ne
   déconnecte pas). Compte supprimé = `sessionOf()` vide = connexion commune.
-- Extensions (#132) : dossiers dans `desktop.json` (`extensions`, chemins de la machine : jamais dans `config.json`),
-  chargées par `loadExtensions()` dans chaque session de sites (jamais celle de homedash), avant la page au démarrage
-  (`extensionsReady()`, 3 s au plus). Electron 44 : `storage.sync` existe mais échoue à l'appel ; pas de
-  `permissions` ni `contextMenus`. Popup ou page d'options : ⚙ dans Réglages, `openExtSettings()` (fenêtre sans Node,
-  session commune `PARTITION`, navigation bornée à l'extension, mot `extension-settings`). Jamais
-  `enablePreferredSizeMode` : sous Electron 44 la fenêtre ne chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante).
+- Extensions (#132, #203) : tout est dans `desktop/extensions.js`. Du Store seulement (`<profil>/Extensions/<id>/
+  <version>_0`) ; l'ajout d'un dossier est retiré, la clé `extensions` de `desktop.json` n'est plus lue. Chargées dans
+  chaque session de sites, **jamais** celle de homedash, avant la page au démarrage (`ready()`, 3 s au plus). Pièges :
+  - `electron-chrome-web-store` vérifie l'origine par « commence par » : son préchargement ne va que sur la session
+    `persist:homedash-store`, fenêtre verrouillée sur le Store. Jamais sur une session de sites. Son `autoUpdate` efface
+    le dossier sous les autres sessions : laissé coupé, `update()` recharge tout.
+  - **Sécurité, à ne pas défaire** (règles pures et testées dans `extension-rules.js`) : aucune extension ne tourne
+    dans la session du Store (`storeShim`) ; `chrome.management.uninstall` est le nôtre (celui de la bibliothèque fait
+    `rm -r` sur l'id reçu) ; les appels `chrome.*` sont comparés à l'appelant réel (`guardCalls`) ; téléchargements en
+    https chez Google ; seuls les dossiers `<version>_0`. Les sessions de sites : `webRequest`
+    annule tout ce qui vise le serveur (toute la boucle locale, `*.localhost` compris, ports 7777, 24000, accès
+    navigateur). **Jamais de `protocol.handle` sur elles** : son `net.fetch` suit les redirections hors de
+    `webRequest` et sans CORS (un site lisait alors n'importe quel service local). Les fichiers de Mes sites vont
+    dans `persist:homedash-files`, sans extension : ils s'affichent, mais aucun script n'en lit d'autres
+    (`isFileView` ; ni `fetch`, ni image ou feuille de style chargée depuis une page locale : `protocol.handle` n'a ni
+    `Origin` ni CORS, une image se lisait au pixel ; un son ou une vidéo seulement pour son propre lecteur, WebAudio le lisait), et les adresses `http://` extérieures n'y chargent pas (une page locale qui en dépend l'affiche
+    sans). Ne jamais charger d'extension dans cette session ni dans celle de la page.
+  - Les fenêtres d'extension : la partie `webNavigation` de la bibliothèque y faisait planter le rendu à la fin du
+    chargement (fenêtre figée) : `keepWindowsAlive` la retire. La première navigation d'une session dont les
+    extensions se chargent encore se fige aussi : `main.js` la relance (`firstSrc`). Seule la popup de l'icône est
+    une fenêtre enfant de homedash ; sans geste, seule la session commune ouvre une page d'extension (accueil).
+  - Electron n'émet pas `runtime.onInstalled` et oublie les `contextMenus` au redémarrage : `extension-worker-preload.js`.
+  - Le préchargement de la bibliothèque laisse un objet `electron` dans le service worker d'un **site** :
+    `extension-site-worker-preload.js` (enregistré avant) l'en empêche ; « Unable to load preload script » au journal est
+    alors attendu.
+  - L'appli utilise `webRequest` : les `chrome.webRequest` des extensions ne reçoivent rien. `storage.sync` échoue dans
+    un content script.
+  - Jamais `enablePreferredSizeMode` (la `PopupView` de la bibliothèque comprise) : sous Electron 44 la fenêtre ne
+    chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante). Page blanche
+    au 2e lancement sous Linux/xvfb (service worker de la page) : vue pendant #203, non reproduite à la vérification ;
+    si elle revient, effacer `<profil>/Service Worker`.
+- **Electron 45 : pas sans décision** (#202, essayé avec 45.0.0 et 45.8.3 sous xvfb) : une webview garée hors écran
+  (`.is-parked`) devient `visibilityState: 'hidden'` (minuteries à 1/s, plus de rAF) même fenêtre ouverte ; sous 44.13.4
+  elle reste `visible`. Avant de monter : vérifier compteurs, notifications et médias des sites garés.
 - Icônes de Mes sites : `SiteIcon` (recadrage canvas) via `/api/favicon?host=` ; le serveur ne
   contacte que le service de favicons, ou le site lui-même s'il est un onglet de la config. Jamais une
   adresse venue de la page.
@@ -497,6 +549,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   `preloads()` (sites à non-lus), sinon au premier clic ; `sleep` les décharge.
 - Sondages : arrêt page cachée (`usePageVisible`), et `sameOr()` (pas de `setData` si rien n'a changé :
   sinon toute la page se redessine). GitHub sans page : `accounts.SLOW_EVERY` (3 min).
+- CPU dans l'appli (#202) : `percentCPUUsage` est la moyenne depuis le **dernier appel** à `getAppMetrics()`, d'où
+  qu'il vienne. Ne jamais la lire pour une mesure : `cpuMeter()` (`desktop/cpumeter.js`), un lecteur par usage, sur
+  `cumulativeCPUUsage`.
 - `accounts.remoteVersion()` ne bouge que si le distant change : chaque nouvelle version relance un
   scan Local complet du disque.
 - Une écriture de config déclenche `reloadAll()` (relecture GitHub) : ne pas écrire à chaque

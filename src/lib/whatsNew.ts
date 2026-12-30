@@ -27,6 +27,32 @@ export type WhatsNewCard = {
 
 /** `{focus}` devient le raccourci du mode focus de la machine (`withKeys`). */
 export const WHATS_NEW: Record<string, WhatsNewCard[]> = {
+  '3.0.0': [
+    {
+      id: 'extensions',
+      icon: '🧩',
+      title: 'Les extensions du Chrome Web Store',
+      text: 'Installe-les dans tes sites, puis ouvre et règle chacune avec le bouton 🧩 en haut. Celles ajoutées depuis un dossier ne sont plus chargées : reprends-les sur le Store.',
+      go: { section: 'set-tabs:extensions' },
+      desktop: 'extension-store',
+    },
+    {
+      id: 'todo',
+      icon: '🔔',
+      title: 'Une cloche qui dit quoi faire',
+      text: 'Seul « À faire » est compté, et ses lignes partent quand c’est réglé. Les messages de tes sites et le reste de l’activité sont à part.',
+      image: 'guide/cloche.jpg',
+      imageCrop: 'inset(6% 14% 34% 55%)',
+      go: { section: 'set-notifs' },
+    },
+    {
+      id: 'move',
+      icon: '💾',
+      title: 'Changer de machine',
+      text: 'L’export complet et l’import sont au même endroit, avec un aperçu de ce qui sera repris et à reconnecter.',
+      go: { section: 'set-backups' },
+    },
+  ],
   '2.6.0': [
     {
       id: 'split',
@@ -112,9 +138,9 @@ export const WHATS_NEW: Record<string, WhatsNewCard[]> = {
       id: 'extensions',
       icon: '🧩',
       title: 'Extensions dans tes sites',
-      text: 'Le dossier d’une extension non empaquetée, et elle tourne dans tous tes sites ; ⚙ ouvre ses réglages. N’ajoute que celles que tu connais : elles voient ce que tes sites affichent.',
+      text: 'Installe-les depuis le Chrome Web Store, elles tournent dans tous tes sites ; ⚙ ouvre leurs réglages. N’ajoute que celles que tu connais : elles voient ce que tes sites affichent.',
       go: { section: 'set-tabs:extensions' },
-      desktop: 'extensions',
+      desktop: 'extension-store',
     },
   ],
 }

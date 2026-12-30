@@ -7,6 +7,8 @@ Chaque écran aux tailles et thèmes de la commande. Un bug trouvé ajoute sa li
 - Barre de gauche, barre du haut, recherche, cloche, thème, pied de page.
 - Aucune barre de défilement double, aucun débordement horizontal.
 - Cloche : Renovate sur plusieurs dépôts = une ligne « ×N » ; Réglages → Notifications, chaque type en Compter, Discret, Masqué.
+- Cloche en trois zones : seul « À faire » est compté (cloche, onglet, icône de l'appli) et ouvrir ne le baisse pas ; *Ignorer* puis réafficher ; une PR = une ligne ; « GitHub illisible » ; panneau entier à 390 px.
+- Messages (appli) : une notification d'un site y arrive, un clic ouvre le site, *effacer* ; coupés site par site ; oubliés au rechargement.
 
 ## Raccourcis
 
@@ -25,7 +27,8 @@ Chaque écran aux tailles et thèmes de la commande. Un bug trouvé ajoute sa li
 - Mode focus : ⤢ et ⌘⇧F (aussi en tapant dans le site), barres au bord, sortie par ⤡, ⌘⇧F ou en quittant le site.
 - Barres masquées : sites à non-lus à gauche de la cloche (3 au plus, puis +N), un clic ouvre le site.
 - Compteurs : clic droit sur Local, Basecamp, Trello (ce qu'il compte, le masquer) ; clic droit sur ⚡ (fermer les onglets ouverts).
-- Extensions (appli) : ajouter un dossier, recharger les sites, l'extension agit, ⚙ Réglages (fenêtre à la largeur de sa popup, sans barre horizontale, un 2e clic la ramène, un lien part dans le navigateur, un réglage gardé à la réouverture), la retirer (sa fenêtre se ferme).
+- Extensions (appli) : installer depuis le Chrome Web Store (fenêtre et lien collé, avertissement), recharger les sites, l'extension agit, ⚙ Réglages (fenêtre à la largeur de sa popup, sans barre horizontale, un 2e clic la ramène, un lien part dans le navigateur, un réglage gardé à la réouverture), la retirer (sa fenêtre se ferme). Bouton 🧩 : absent sans extension, *Ouvrir*, *⚙ Réglages*, *Gérer les extensions*, *Chrome Web Store*, un 2e clic ferme le menu.
+- Connexions gardées (appli) : après *Quitter* et relance, un site à cookie de session reste connecté.
 
 ## GitHub et Local
 
@@ -64,6 +67,7 @@ Chaque écran aux tailles et thèmes de la commande. Un bug trouvé ajoute sa li
 ## Réglages
 
 - Vue d'ensemble, chaque page (tient sur un écran), Enregistrer, Annuler, sauvegardes ; la recherche ouvre la bonne page.
+- Changer de machine : export complet, *Importer un fichier…* (`.homedash` avec mot de passe, `.json` sans), aperçu avant import, fichier étranger refusé ; pas de sauvegarde automatique si rien n'a changé.
 
 ## Appli
 

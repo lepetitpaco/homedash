@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { dayOf, hhmm, type EventSource, type HdEvent, type InApp } from '../lib/events'
 import { confirmDialog } from './ConfirmHost'
-import { groupEvents, othersOf, type EventGroup } from '../lib/bellPrefs'
+import { groupEvents, othersOf, titleOf, type EventGroup } from '../lib/bellPrefs'
 
 type Filter = 'all' | 'code' | 'basecamp' | 'trello' | 'bad'
 
@@ -144,6 +144,7 @@ export default function EventFeed({
               <EventRow
                 key={g.head.seq}
                 event={g.head}
+                title={titleOf(g)}
                 others={othersOf(g)}
                 count={g.items.length}
                 fresh={g.items.some((e) => e.seq > mark.current)}
@@ -166,8 +167,10 @@ export function EventRow({
   inApp,
   others = [],
   count = 1,
+  title,
 }: {
   event: HdEvent
+  title?: string
   /** Regroupement (issue #131) : les repos des autres lignes, et le nombre d'événements de la ligne. */
   others?: string[]
   count?: number
@@ -188,9 +191,9 @@ export function EventRow({
       <div className="ev-main">
         <div className="ev-title">
           {showAccount && e.account ? <span className="ev-account">{e.account}</span> : null}
-          {e.title}
+          {title ?? e.title}
           {count > 1 ? (
-            <span className="ev-group-count" title={`${count} événements regroupés : même type, même version`}>
+            <span className="ev-group-count" title={`${count} événements regroupés`}>
               ×{count}
             </span>
           ) : null}

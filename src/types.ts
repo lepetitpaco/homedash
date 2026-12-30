@@ -213,6 +213,8 @@ export type CustomTab = {
    * notifications du site. Absent = oui.
    */
   notify?: boolean
+  /** Faux = ses notifications n'apparaissent pas dans la zone « Messages » de la cloche (#204). Absent = oui. */
+  bellMessages?: boolean
   /**
    * Onglet éphémère gardé : survit au rechargement et à la fermeture de l'appli,
    * rangé avec les éphémères (en bas de la barre) plutôt qu'avec les onglets

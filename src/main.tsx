@@ -16,7 +16,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   })
 }
 
-// Dev (Docker :7778) : favicon orange, pour ne pas confondre avec homedash de tous les jours (bleu).
+// Dev (Docker :24000) : favicon orange, pour ne pas confondre avec homedash de tous les jours (bleu).
 if (import.meta.env.DEV) {
   const img = new Image()
   img.onload = () => {

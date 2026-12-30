@@ -42,6 +42,7 @@ import SetConnect from './SetConnect'
 import SetLocal from './SetLocal'
 import SetRenovate from './SetRenovate'
 import SetBellKinds from './SetBellKinds'
+import SetSiteMessages from './SetSiteMessages'
 import SetRepos, { type Use } from './SetRepos'
 import BarLayoutForm, { type Bars } from './BarLayoutForm'
 import SetDisplay from './SetDisplay'
@@ -369,6 +370,11 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
   }
   // Repli à ouvrir en arrivant (`set-tabs:more`, `set-tabs:docker` : une recherche vise un réglage replié).
   const [fold, setFold] = useState<string | null>(() => initialPart.current)
+  // « Gérer les extensions » (barre du haut) : le bloc est tout en bas de Mes sites.
+  const loadedDraft = !!draft
+  useEffect(() => {
+    if (fold === 'extensions' && loadedDraft) requestAnimationFrame(() => document.getElementById('set-extensions')?.scrollIntoView({ block: 'center' }))
+  }, [fold, loadedDraft])
   // Docker : proposé seulement s'il tourne sur cette machine, ou déjà activé.
   const [dockerHere, setDockerHere] = useState(false)
   useEffect(() => {
@@ -587,7 +593,7 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
       title: `Supprimer le compte « ${label} » ?`,
       body: [
         'Son jeton est effacé de homedash, et ses réglages (repos suivis, équipe, Renovate) disparaissent.',
-        'Les autres comptes ne bougent pas. Une sauvegarde automatique est faite chaque jour.',
+        'Les autres comptes ne bougent pas. Une sauvegarde automatique est faite quand quelque chose a changé, au plus une fois par jour.',
       ],
       confirmLabel: 'Supprimer le compte',
       danger: true,
@@ -954,7 +960,7 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
             </details>
           ) : null}
           {extensionsAvailable() ? (
-            <details className="set-more" open={fold === 'extensions' || undefined}>
+            <details id="set-extensions" className="set-more" open={fold === 'extensions' || undefined}>
               <summary>🧩 Extensions de navigateur dans tes sites</summary>
               <SetExtensions />
             </details>
@@ -1132,12 +1138,19 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
           <Block
             icon="🔕"
             title="Ce qui compte dans la cloche"
-            hint="Compter : dans le compteur et en notification. Discret : dans la liste seulement. Masqué : nulle part. Une version Renovate sur plusieurs repos ne fait déjà qu'une ligne."
+            hint="La cloche ne compte que « À faire ». Compter ou Notifier : en notification du bureau aussi. Discret : dans la liste seulement. Masqué : nulle part."
           >
             <SetBellKinds
               prefs={draft.ui?.bellKinds ?? {}}
               onChange={(bellKinds) => setDraft({ ...draft, ui: { ...(draft.ui ?? {}), bellKinds } })}
             />
+          </Block>
+          <Block
+            icon="📨"
+            title="Messages des sites"
+            hint="Les notifications de tes sites, recopiées dans la cloche. homedash les garde en mémoire seulement : il ne les écrit nulle part et ne les envoie nulle part. Appliqué à « Enregistrer »."
+          >
+            <SetSiteMessages tabs={draft.tabs ?? []} onChange={(tabs) => setDraft({ ...draft, tabs })} />
           </Block>
           <Block
             icon="💬"
@@ -1185,7 +1198,7 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
               {(
                 [
                   ['badgeTabs', 'Non-lus des sites', 'messages de Gmail, Chat, WhatsApp… (sauf les sites aux notifications coupées)'],
-                  ['badgeBell', 'Notifications de la cloche', 'CI, PRs mergées, branches à nettoyer, Renovate…'],
+                  ['badgeBell', 'Notifications de la cloche', 'ce qui est « À faire » : CI en échec, revue demandée, branches à nettoyer…'],
                 ] as const
               ).map(([key, label, hint]) => (
                 <label className="set-toggle" key={key}>

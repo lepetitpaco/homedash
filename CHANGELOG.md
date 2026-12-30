@@ -4,6 +4,18 @@ Une version par livraison visible, la plus récente en haut (règles : `CLAUDE.m
 aussi un tag git `vX.Y.Z`. Affiché en cliquant sur le numéro de version, en haut à droite ; une version
 plus récente sur GitHub déclenche la notification « mise à jour disponible ».
 
+## 3.0.0 — 2026-12-31
+Appli de bureau : 3.0.0
+
+- **⚠️ À faire si tu avais ajouté des extensions depuis un dossier** : elles ne sont plus chargées. Réinstalle-les depuis le Chrome Web Store (*Réglages → Mes sites → Extensions*).
+- **🧩 Des extensions du Chrome Web Store dans tes sites** : ouvre le Store depuis l'appli, ou colle le lien d'une extension. Leur icône s'affiche en haut, leurs entrées au clic droit, et le bouton **🧩** de la barre du haut les ouvre, les règle et les gère. Certaines marchent mal hors de Chrome : les bloqueurs de publicité, par exemple, ne bloquent probablement rien (voir le guide).
+- **🔔 Une cloche qui dit quoi faire** : **À faire** (la seule comptée : les lignes partent quand c'est réglé, ou avec *Ignorer*), **Messages** (les notifications de tes sites, gardées en mémoire seulement, coupables site par site) et **Activité** (jamais comptée). Nouveau : les revues qu'on te demande, les commentaires sur tes PRs et tes mentions GitHub. Une PR tient sur une ligne, le nettoyage local aussi.
+- **💾 Changer de machine** : un bloc visible dans *Réglages → Sauvegardes*, un seul bouton d'import, et un aperçu de ce qui sera repris, remplacé ou à reconnecter. La sauvegarde automatique ne se fait que si quelque chose a changé.
+- **🔑 Tu restes connecté** : avant de quitter ou de se mettre à jour, l'appli garde les connexions de tes sites 90 jours de plus. Ces cookies sont donc écrits sur ton disque.
+- **🔒 Sécurité** : un site ouvert dans homedash ne peut plus lire les pages d'un service de ta machine qui ne l'y autorise pas, comme dans un navigateur. Ni les sites ni leurs extensions n'atteignent homedash ou, par lui, tes fichiers, même avec l'accès depuis un navigateur activé. Une page locale ouverte dans *Mes sites* s'affiche sans pouvoir lire tes autres fichiers ; les adresses `http://` extérieures qu'elle appelle ne se chargent plus.
+- **🔁 Sites en `http://`** (service local, NAS…) : à reconnecter une fois.
+- **⚡ Entretien** : la mesure du processeur était fausse (elle ne voyait que les dernières secondes), elle est corrigée et détaillée ; un GitHub injoignable au réveil est réessayé avant d'être signalé ; Electron 44.13.4.
+
 ## 2.6.0 — 2026-11-21
 Appli de bureau : 2.6.0
 

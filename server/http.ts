@@ -1,5 +1,5 @@
 /**
- * Transport HTTP de `app.handle()` : serveur de dev (Docker, :7778) et option
+ * Transport HTTP de `app.handle()` : serveur de dev (Docker, :24000) et option
  * « accès depuis le navigateur » de l'appli (127.0.0.1:7777).
  */
 

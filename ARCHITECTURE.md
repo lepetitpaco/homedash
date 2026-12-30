@@ -2,13 +2,13 @@
 
 Une appli Electron qui embarque tout : le front React compilé et le serveur TypeScript (Node seul,
 aucune dépendance), lancé dans un utilityProcess. La page garde l'adresse http://localhost:7777, servie
-par l'appli sans ouvrir de port. En dev, le même serveur tourne en HTTP dans Docker (:7778).
+par l'appli sans ouvrir de port. En dev, le même serveur tourne en HTTP dans Docker (:24000).
 
 ```
 server/                   TypeScript « effaçable » : lancé tel quel en dev, compilé par tsc (dist-server/)
   app.ts                  handle(req) → res : toute l'API et les fichiers, indépendants du transport ;
                           contrôles Host/Origin (refused) ; démarrage des tâches de fond
-  http.ts, main.ts        transport HTTP : dev (:7779 derrière Vite :7778), accès navigateur
+  http.ts, main.ts        transport HTTP : dev (dans le container, :7779 derrière Vite :7778), accès navigateur
   host.ts                 dans l'appli : requêtes reçues par messages, accès navigateur facultatif
   store.ts                JSON dans data/ : écriture atomique, validation, secrets en 600
   paths.ts                chemins affichés (~/…, C:/…) ↔ lisibles (vrais dans l'appli, montages en dev)
@@ -27,6 +27,9 @@ server/                   TypeScript « effaçable » : lancé tel quel en dev, 
   perflog.ts              journal de performance facultatif (ui.perfLog) : data/perf/, 30 jours
   perfreport.ts           ce journal résumé jour par jour (Réglages → Diagnostic, scripts/perf-report.mjs)
   events.ts               journal des événements (la cloche)
+  todoline.ts             le type d'une ligne « À faire », partagé avec la page (types seulement)
+  todo.ts                 la zone « À faire » de la cloche, calculée depuis l'état courant (jamais le journal)
+  ghinbox.ts              revue demandée (liste des PRs déjà lue), commentaires et mentions (ETag, toutes les 2 min)
   gitread.ts              lecture des .git sans git ni écriture
   localgit.ts             onglet Local : verdicts et commandes proposées
   backup.ts               instantanés, export, restauration, réparation d'une config abîmée
@@ -37,28 +40,34 @@ server/                   TypeScript « effaçable » : lancé tel quel en dev, 
 src/
   App.tsx                 assemblage : barre du haut, onglets, barre de gauche (Rail), vue courante
   hooks/                  état de la page (config, recherche, onglets, menus, préférences…)
-  components/             une vue ou un bloc par fichier (Gh*, LocalRepos, Set*, EventBell, BcStats, WhatsNew…) ; IssueComposer :
+  components/             une vue ou un bloc par fichier (Gh*, LocalRepos, Set*, EventBell, ExtensionBar, BcStats, WhatsNew…) ; IssueComposer :
                           la fenêtre d'une tâche ou d'une carte, et la création d'issue (IssueHost, TrIssueHost)
   lib/                    appels API et polling (ghboard, local, events, admin…), markdown (aide),
-                          splitView (vue scindée : modes Flux / Messagerie et leurs deux cases, dispositions, son au dernier geste, pause, touches physiques et Maj, étiquettes AZERTY / QWERTY), splitViews (vues scindées gardées : `config.splitViews`, sans migration ; `last` = la dernière adresse de chaque copie), lastKeeper (écriture groupée de ces adresses : 5 s après la dernière navigation, au plus tard 60 s, jamais plus d'une fois par 30 s), SplitView.tsx / SplitViewComposer.tsx / SetSplit.tsx (la vue, sa fenêtre « Ajouter une vue scindée » et ses Réglages ; les copies du type Flux sont des webviews de plus sur la même partition, posées sur l'emplacement de leur panneau), tabCount (compteurs de Mes sites), railOrder (place des dossiers), siteSwitch (Ctrl+Tab),
+                          importPreview (aperçu avant import en listes), splitView (vue scindée : modes Flux / Messagerie et leurs deux cases, dispositions, son au dernier geste, pause, touches physiques et Maj, étiquettes AZERTY / QWERTY), splitViews (vues scindées gardées : `config.splitViews`, sans migration ; `last` = la dernière adresse de chaque copie), lastKeeper (écriture groupée de ces adresses : 5 s après la dernière navigation, au plus tard 60 s, jamais plus d'une fois par 30 s), SplitView.tsx / SplitViewComposer.tsx / SetSplit.tsx (la vue, sa fenêtre « Ajouter une vue scindée » et ses Réglages ; les copies du type Flux sont des webviews de plus sur la même partition, posées sur l'emplacement de leur panneau), tabCount (compteurs de Mes sites), railOrder (place des dossiers), siteSwitch (Ctrl+Tab),
                           dockerTabs (lignes Docker), settingsIndex (ce que la recherche trouve dans Réglages),
                           issueText (corps d'une issue liée), openTabs (↗ ouvrir les N), bcStats (📊 Stats),
-                          bellPrefs (ce qui compte dans la cloche), unreadSites (non-lus près de la cloche),
+                          bellPrefs (ce qui compte dans la cloche, une PR = une ligne), todoIgnore (lignes ignorées), siteMessages et useSiteMessages (les notifications des sites, en mémoire), unreadSites (non-lus près de la cloche),
                           ghDate (dates GitHub à l'heure locale), whatsNew (cartes « Quoi de neuf » par version)
   styles/                 index.css importe les feuilles dans l'ordre de la cascade
 desktop/                  l'appli (Electron)
+  site-notif.js           copie des notifications des sites vers la page (`homedash:site-notif`), rien sur disque ;
+                          site-notif-preload.js l'écoute dans la page du site et dans son service worker
   main.js                 vue scindée (IPC `homedash:split-*` : config, touches, survol, molette, actions) ; fenêtre, webviews de Mes sites (guest-preload.js : souris, clavier, rien
                           d'exposé), badge du Dock / barre des tâches, icône près de l'horloge (Windows),
                           menus, connexion Basecamp interceptée, cookies de l'export complet,
-                          reprise des données Docker au premier lancement, extensions des sites
-                          (loadExtensions, dossiers dans desktop.json, IPC homedash:extensions, ⚙ réglages dans
-                          leur fenêtre : openExtSettings), relais de
+                          reprise des données Docker au premier lancement, relais de
                           ⌘⇧F depuis un site vers le mode focus (watchFocusKey)
+  extensions.js           extensions du Chrome Web Store dans les sessions des sites, jamais celle de la page :
+                          chargement, installation, mise à jour, icônes, clic droit, fenêtres, IPC homedash:extensions.
+                          Avec extension-rules.js (règles de sécurité, testées), extension-worker-preload.js et
+                          extension-site-worker-preload.js
   site-adapters.js        vue scindée (annonce `split-pass` avant une touche, pause des vidéos, molette synchronisée) : touche native ou clic par site (X, TikTok, Instagram) ; le seul fichier à
                           reprendre quand un de ces sites change ses pages
-  server.js               lance le serveur, intercepte http://localhost:7777 (sessions des sites :
-                          GET /api/file seulement)
+  session-keep.js         avant de quitter : cookies de session datés (90 jours) et stockage des sites écrit sur disque
+  server.js               lance le serveur, intercepte http://localhost:7777 (page homedash, et session
+                          des fichiers de Mes sites ; jamais les sessions des sites)
   updater.js              mise à jour par la dernière Release (sha512 vérifié, données sauvegardées, journal Windows)
+  cpumeter.js             CPU par processus pour le journal de performance (une moyenne par lecteur), sans Electron
   assemble.sh             assemble desktop/app/ (coquille + server/ + public/ + CHANGELOG, GUIDE)
   electron-builder.yml    .dmg / .zip Mac (arm64, x64), setup.exe Windows, latest*.yml
   build-local.sh          l'appli construite sur ce Mac pour l'essayer (Docker + codesign ad hoc)
@@ -66,7 +75,7 @@ desktop/                  l'appli (Electron)
                           windows.yml : mise à jour Windows testée sur un vrai Windows (pull requests qui y touchent)
 tests-ts/                 Vitest (gitread comparé à git, verdicts Local, Basecamp lecture seule, API…)
 scripts/                  parity.mjs (compare deux serveurs), perf-report.mjs
-docker-compose.dev.yml    le dev : Vite + serveur en --watch, homedash-dev.localhost:7778
+docker-compose.dev.yml    le dev : Vite + serveur en --watch, homedash-dev.localhost:24000
 CLAUDE.md                 règles du code et fonctionnalités principales (fait foi, pour humains et IA)
 AGENTS.md, .cursor/rules/ les mêmes règles pour Cursor et les autres IA (renvoient à CLAUDE.md)
 CHANGELOG.md              une entrée par version (un tag = une Release) ; la première = version installée
@@ -85,7 +94,7 @@ data/                     (non versionné, dev) ; dans l'appli : <userData>/data
 | --- | --- | --- |
 | `/api/config` | GET, PUT | Config de la page (validée, version précédente gardée) |
 | `/api/notes`, `/api/usage` | GET, PUT/POST, DELETE | Notes, compteurs de clics |
-| `/api/events` | GET, DELETE | Journal ; `?since=<seq>` pour la suite |
+| `/api/events` | GET, DELETE | Journal ; `?since=<seq>` pour la suite ; `todo` : les lignes « À faire » du moment, `todoErrors` : pourquoi elles ne sont pas à jour |
 | `/api/github` | GET | Données d'un compte (`?account=`) |
 | `/api/github/refresh`, `/api/github/user/{login}` | POST | Forcer un fetch, changer d'utilisateur affiché |
 | `/api/github/accounts[/{id}]` | GET, POST, DELETE | Lister, ajouter, supprimer un compte |
@@ -121,7 +130,7 @@ data/                     (non versionné, dev) ; dans l'appli : <userData>/data
 | `/api/perf/report?days=` | GET | Journal de performance résumé, jour par jour (Réglages → Diagnostic) |
 | `/api/config/repair` | POST | Config illisible : mise de côté, dernière sauvegarde valide restaurée |
 | `/api/export/full` | POST | Export complet chiffré (mot de passe, cookies des sites fournis par l'appli) → fichier `.homedash` |
-| `/api/import/preview`, `/api/import/apply` | POST | Export complet : aperçu sans secret, puis import (instantané avant, jetons remplacés gardés à part) |
+| `/api/import/preview`, `/api/import/apply` | POST | Export complet : aperçu sans secret, puis import (instantané avant, jetons remplacés gardés à part) ; l'aperçu lit aussi une sauvegarde `.json`, restaurée ensuite par `/api/backup/restore` |
 | `/api/docker` | GET | Lignes Docker (projets et containers, en marche ou éteints) ; socket contacté seulement si `docker.enabled` (ou `?probe=1`, depuis Réglages) |
 | `/api/health` | GET | État du serveur : fonctionnalités actives, Basecamp et Trello connectés, comptes GitHub, version, accès navigateur |
 
@@ -131,7 +140,8 @@ elle-même et envoyer du JSON.
 ## Choix structurants
 
 - **Zéro dépendance au runtime.** Node seul pour le serveur, React seul pour la page, Electron seul pour
-  l'appli : rien à mettre à jour, peu de surface d'attaque.
+  l'appli : rien à mettre à jour, peu de surface d'attaque. Une exception, dans la coquille seulement :
+  `electron-chrome-extensions` et `electron-chrome-web-store`, pour les extensions des sites.
 - **Une appli, pas un container (2.0).** Une page web ne peut afficher un autre site que dans une
   iframe, que Gmail, Chat… refusent, ni lire ce qu'il affiche : Electron fournit des webviews, qui
   échappent aux deux. Electron embarquant déjà Node, le serveur y vit aussi, écrit en TypeScript : un
@@ -147,6 +157,8 @@ elle-même et envoyer du JSON.
   la seule protection (double authentification indispensable).
 - **Le serveur tient le journal.** Il tourne en continu, voit tout même page fermée, et c'est le seul
   endroit qui décide ce qui est un événement : la cloche et les notifications ne font qu'afficher.
+- **« À faire » est un état, pas un journal** (`todo.ts`) : une ligne disparaît quand le problème est réglé, sans
+  que personne ait à l'effacer.
 - **L'onglet Local relit les `.git` à la main** (`gitread.ts`). Aucune commande git n'est sans écriture
   (`git status` réécrit l'index) ; relire les fichiers garantit qu'on ne touche jamais un dépôt.
   Validé contre git dans `tests-ts/gitread.test.ts` (packs, deltas `ofs` et `ref`, aucune écriture).
