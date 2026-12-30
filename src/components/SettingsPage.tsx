@@ -370,6 +370,11 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
   }
   // Repli à ouvrir en arrivant (`set-tabs:more`, `set-tabs:docker` : une recherche vise un réglage replié).
   const [fold, setFold] = useState<string | null>(() => initialPart.current)
+  // « Gérer les extensions » (barre du haut) : le bloc est tout en bas de Mes sites.
+  const loadedDraft = !!draft
+  useEffect(() => {
+    if (fold === 'extensions' && loadedDraft) requestAnimationFrame(() => document.getElementById('set-extensions')?.scrollIntoView({ block: 'center' }))
+  }, [fold, loadedDraft])
   // Docker : proposé seulement s'il tourne sur cette machine, ou déjà activé.
   const [dockerHere, setDockerHere] = useState(false)
   useEffect(() => {
@@ -955,7 +960,7 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
             </details>
           ) : null}
           {extensionsAvailable() ? (
-            <details className="set-more" open={fold === 'extensions' || undefined}>
+            <details id="set-extensions" className="set-more" open={fold === 'extensions' || undefined}>
               <summary>🧩 Extensions de navigateur dans tes sites</summary>
               <SetExtensions />
             </details>

@@ -54,3 +54,7 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
 ## paco/fix/icones-messages (#204)
 
 - « Messages des sites » : l'icône d'un site choisie par adresse s'affichait en texte.
+
+## paco/feature/menu-extensions (#203)
+
+- Bouton 🧩 dans la barre du haut : ouvrir et régler chaque extension, les gérer, aller au Store.
