@@ -12,7 +12,7 @@ ROOT=..
 [ -f "$ROOT/dist/index.html" ] || { echo "✗ front absent : npm run build à la racine"; exit 1; }
 [ -f "$ROOT/dist-server/host.js" ] || { echo "✗ serveur absent : npm run build à la racine"; exit 1; }
 rm -rf app build && mkdir -p app/server app/public build
-cp main.js preload.js guest-preload.js site-adapters.js site-notif.js site-notif-preload.js session-keep.js server.js updater.js release.js cpumeter.js extensions.js extension-worker-preload.js extension-site-worker-preload.js app/
+cp main.js preload.js guest-preload.js site-adapters.js site-notif.js site-notif-preload.js session-keep.js server.js updater.js release.js cpumeter.js extensions.js extension-worker-preload.js extension-site-worker-preload.js extension-rules.js LICENSES-tiers.txt app/
 # Les seules dépendances à l'exécution : les extensions de navigateur des sites (#203, CLAUDE.md),
 # installées d'après le verrou de desktop/.
 cp package.json package-lock.json app/

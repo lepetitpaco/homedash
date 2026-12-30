@@ -22,6 +22,7 @@ const { afterStart, runUpdate } = require('./updater')
 const { cpuMeter, processKind } = require('./cpumeter')
 const adapters = require('./site-adapters')
 const createExtensions = require('./extensions')
+const { isFileUrl, isHomedashServer } = require('./extension-rules')
 const siteNotif = require('./site-notif')
 const { cookieDetails, keeper } = require('./session-keep')
 
@@ -45,6 +46,8 @@ const appIcon = () => {
 /** Identifiant de l'appli pour macOS et Windows (notifications, barre des tâches). Ne plus le changer. */
 const APP_ID = 'com.lepetitpaco.homedash'
 const OWN_PARTITION = /^persist:homedash-tabs-[a-z0-9-]{1,40}$/
+// Les fichiers du disque de Mes sites : leur session à eux, sans extension, seule à recevoir `/api/file` (#203).
+const FILES_PARTITION = 'persist:homedash-files'
 
 function settingsFile() {
   return path.join(app.getPath('userData'), 'desktop.json')
@@ -516,11 +519,28 @@ function createWindow() {
     prefs.contextIsolation = true
     prefs.sandbox = true
     // La page choisit la session d'un onglet, mais seulement parmi les nôtres.
-    params.partition = OWN_PARTITION.test(params.partition || '') ? params.partition : PARTITION
-    setupTabsSession(params.partition)
+    // Un fichier du disque : toujours dans sa session, quoi que la page demande.
+    if (isFileUrl(params.src, HOME)) {
+      params.partition = FILES_PARTITION
+      setupFilesSession()
+    } else {
+      params.partition = OWN_PARTITION.test(params.partition || '') ? params.partition : PARTITION
+      setupTabsSession(params.partition)
+    }
+    // C'est `prefs` qu'Electron lit pour créer la webview : changer `params` seul ne change rien.
+    prefs.partition = params.partition
     if (!isWeb(params.src || '')) e.preventDefault()
   })
   wc.on('did-attach-webview', (_e, guest) => {
+    const files = guest.session === session.fromPartition(FILES_PARTITION)
+    // Une page ne mène qu'au web ; la session des fichiers, qu'à des fichiers (un lien web part ailleurs).
+    const bound = (e, url) => {
+      if (files ? isFileUrl(url, HOME) : !/^(file|chrome|chrome-extension):/i.test(url)) return
+      e.preventDefault()
+      if (files && isWeb(url)) void route(url, guest.id, false)
+    }
+    guest.on('will-navigate', bound)
+    guest.on('will-redirect', (e, url, _inPlace, isMainFrame) => isMainFrame && bound(e, url))
     guest.setWindowOpenHandler(({ url: raw, disposition, features }) => {
       const url = unwrap(raw)
       // Fenêtre surgissante de connexion Google (window.open, « Se connecter
@@ -541,7 +561,7 @@ function createWindow() {
       // « Se connecter » ouvert en nouvel onglet (workspace.google.com →
       // accounts.google.com) : dans l'onglet lui-même, sinon la connexion se
       // ferait dans le navigateur et pas dans homedash.
-      if (isAuth(url)) {
+      if (isAuth(url) && !files) {
         void guest.loadURL(url)
         return { action: 'deny' }
       }
@@ -613,14 +633,30 @@ async function devIcon() {
 
 const ready = new Set()
 
+/** La session des fichiers de Mes sites : `/api/file` et rien d'autre de homedash, aucune extension. */
+let filesReady = false
+function setupFilesSession() {
+  if (filesReady) return
+  filesReady = true
+  const s = session.fromPartition(FILES_PARTITION)
+  if (!DEV) server.serve(s, 'files')
+  const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
+  s.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)))
+  s.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
+}
+
+/** Les ports où le serveur de homedash peut répondre sur le réseau : accès navigateur, Docker de dev. */
+const SERVER_PORTS = [...new Set(['7777', process.env.HOMEDASH_BROWSER_PORT, DEV && (new URL(DEV).port || (DEV.startsWith('https') ? '443' : '80'))].filter(Boolean))]
+
 /** UA et permissions d'une session d'onglets, une fois par session. */
 function setupTabsSession(partition) {
   if (ready.has(partition)) return
   ready.add(partition)
   const s = session.fromPartition(partition)
-  // Mes sites peut afficher un fichier du disque (http://localhost:7777/api/file) :
-  // c'est la seule adresse de homedash qu'un onglet atteint.
-  if (!DEV) server.serve(s, true)
+  // Ni un site ni une extension n'atteint homedash (API, fichiers du disque) : ni par son adresse interne,
+  // ni par le réseau (accès navigateur, Docker de dev).
+  if (!DEV) server.serve(s, 'nothing')
+  s.webRequest.onBeforeRequest((details, done) => done({ cancel: isHomedashServer(details.url, SERVER_PORTS, process.env.HOMEDASH_HOSTS) }))
   // UA honnête par défaut ; celui de Chrome pour les requêtes vers Google
   // (pages, cadres, redirections) — et pour leur navigator.userAgent, plus bas.
   const honest = s.getUserAgent()

@@ -45,12 +45,17 @@ Rien d'autre : rien n'est envoyé à l'auteur de homedash, ni à personne en deh
 exception, ce que tu ajoutes toi-même : une **extension de navigateur** (*Réglages → Mes sites → Extensions*,
 appli de bureau, aucune par défaut).
 
-- Elle voit et modifie tout ce que tes sites affichent, peut **lire leurs cookies, donc leurs connexions** (même sans
-  l'avoir demandé à l'installation), et contacter ce qu'elle veut. N'ajoute que des extensions que tu connais.
-- Elle ne touche jamais la page homedash ni ses jetons.
-- La fenêtre du Chrome Web Store est une page de Google, avec sa propre connexion, séparée de tes sites. Le
-  téléchargement et la recherche de mises à jour (au démarrage puis toutes les 5 h) passent par les serveurs de
-  Google, qui reçoivent l'identifiant et la version de tes extensions. Sans extension, rien n'est demandé.
+- Elle agit sur tes sites comme toi : elle voit et modifie ce qu'ils affichent, ce que tu y tapes (mots de passe
+  compris), lit leurs **connexions** (cookies : ceux que la page voit, et tous si elle a la permission `cookies`), utilise
+  ce qu'eux peuvent utiliser (presse-papiers, micro, caméra, notifications) et contacte ce qu'elle veut sur internet.
+  Avec la permission `nativeMessaging`, elle peut parler à un programme installé sur ta machine qui l'accepte.
+  N'ajoute que des extensions que tu connais.
+- Elle ne touche ni la page homedash, ni son API et ses jetons, ni tes fichiers : depuis les sessions de sites, rien
+  de homedash ne répond (les fichiers de Mes sites s'ouvrent dans une session à part, sans extension).
+- La fenêtre du Chrome Web Store est une page de Google, avec sa propre connexion, séparée de tes sites ; aucune
+  extension n'y tourne. Le téléchargement et la recherche de mises à jour (au démarrage puis toutes les 5 h) passent
+  par les serveurs de Google, en https seulement, qui reçoivent l'identifiant et la version de tes extensions. Sans
+  extension, rien n'est demandé.
 
 ## Ta machine
 

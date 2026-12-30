@@ -39,7 +39,7 @@ export type Desktop = {
   /** Ctrl+Tab (`site-switch` dans features) ; un nombre = ouvrir la tuile de ce rang ; renvoie de quoi se désabonner. */
   onSiteSwitch?: (cb: (step: 'next' | 'prev' | 'open' | 'cancel' | number) => void) => () => void
   /** Extensions de navigateur dans les sites, depuis le Chrome Web Store (`extension-store` dans features, #203). */
-  extensions?: (req: ExtensionRequest) => Promise<{ list: ExtensionInfo[]; error?: string; note?: string; actions?: ExtensionAction[] } | null>
+  extensions?: (req: ExtensionRequest) => Promise<{ list: ExtensionInfo[]; error?: string; note?: string; warning?: string; actions?: ExtensionAction[] } | null>
   /** Une icône d'extension, son compteur ou la liste a changé (`extension-store`) ; renvoie de quoi se désabonner. */
   onExtensionsChange?: (cb: () => void) => () => void
   /** ⌘⇧F tapé dans un site (`focus-key` dans features, #144) ; renvoie de quoi se désabonner. */

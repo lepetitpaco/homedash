@@ -13,6 +13,8 @@ export default function SetExtensions() {
   const [list, setList] = useState<ExtensionInfo[] | null>(null)
   const [error, setError] = useState('')
   const [note, setNote] = useState('')
+  // L'avertissement vient de l'appli : le même que celui de la confirmation d'ajout.
+  const [warning, setWarning] = useState('')
   const [link, setLink] = useState('')
   const [busy, setBusy] = useState(false)
 
@@ -23,6 +25,7 @@ export default function SetExtensions() {
       const r = await desktop.extensions(req)
       if (!r) return false
       setList(r.list)
+      if (r.warning) setWarning(r.warning)
       setError(r.error ?? '')
       setNote(r.note ?? '')
       return !r.error
@@ -44,10 +47,7 @@ export default function SetExtensions() {
   if (!extensionsAvailable()) return null
   return (
     <div className="set-ext">
-      <p className="set-hint set-ext-warn">
-        Une extension peut lire et modifier tout ce qu'affichent tes sites, tous comptes compris. N'ajoute que celles
-        que tu connais.
-      </p>
+      {warning ? <p className="set-hint set-ext-warn">{warning}</p> : null}
       <p className="set-hint">
         Depuis le Chrome Web Store. Leur icône s'affiche en haut quand un site est ouvert, leurs entrées dans son clic
         droit ; <strong>⚙</strong> ouvre leurs réglages (sites sans compte à part). Certaines extensions marchent mal

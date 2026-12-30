@@ -15,22 +15,40 @@
  *  · electron-chrome-web-store : installation et mise à jour. Son préchargement et
  *    ses messages ne sont posés que sur la session de la fenêtre du Store, verrouillée
  *    sur le Store : elle vérifie l'origine par « commence par », un site ordinaire
- *    ne doit donc jamais pouvoir lui parler.
+ *    ne doit donc jamais pouvoir lui parler. Aucune extension ne s'exécute dans cette
+ *    session (voir `storeShim`), et « Retirer » y est remplacé par le nôtre.
+ *
+ * Les règles (identifiants, adresses, appelant réel) sont dans extension-rules.js.
  */
 const { app, BrowserWindow, dialog, ipcMain, nativeImage, session, shell, webContents } = require('electron')
 const fs = require('node:fs')
 const path = require('node:path')
+const rules = require('./extension-rules')
+const { STORE_ORIGIN, isStoreId, storeId } = rules
 
 const EXT_MAX = 20
 /** Session de la fenêtre du Store : ni un site, ni la page homedash. */
 const STORE_PARTITION = 'persist:homedash-store'
-const STORE_ORIGIN = 'https://chromewebstore.google.com'
 /** Le Store, et l'écran de consentement aux cookies que Google intercale. */
 const STORE_HOSTS = new Set(['chromewebstore.google.com', 'consent.google.com'])
-const STORE_ID = /^[a-p]{32}$/
 const UPDATE_EVERY = 5 * 60 * 60 * 1000
+/** Le seul avertissement : la confirmation d'ajout et Réglages affichent ce texte. */
 const WARNING =
-  "Une extension peut lire et modifier tout ce qu'affichent tes sites, tous comptes compris, et lire leurs connexions. N'ajoute que des extensions que tu connais."
+  "Une extension agit sur tes sites comme toi, tous comptes compris : elle peut lire et modifier ce qu'ils affichent, ce que tu y tapes (mots de passe compris) et leurs connexions (cookies), utiliser ce qu'eux utilisent (presse-papiers, micro, caméra), et envoyer tout cela sur internet. N'ajoute que des extensions que tu connais."
+
+let webStoreLib = null
+/** La bibliothèque retient `fetch` à son chargement : on lui en donne un qui ne sort pas de chez Google en https. */
+function webStore() {
+  if (webStoreLib) return webStoreLib
+  const real = globalThis.fetch
+  globalThis.fetch = rules.googleOnly(real)
+  try {
+    webStoreLib = require('electron-chrome-web-store')
+  } finally {
+    globalThis.fetch = real
+  }
+  return webStoreLib
+}
 
 /**
  * @param {object} host ce que main.js prête : `win()`, `guests`, `sitePartition` (la commune), `setupSite(partition)`,
@@ -61,22 +79,19 @@ module.exports = function createExtensions(host) {
   function fromStore() {
     let ids = []
     try {
-      ids = fs.readdirSync(storeDir()).filter((n) => STORE_ID.test(n))
+      ids = fs.readdirSync(storeDir()).filter(isStoreId)
     } catch {
       return []
     }
     const out = []
     for (const id of ids.sort()) {
-      let versions = []
+      let version = ''
       try {
-        versions = fs
-          .readdirSync(path.join(storeDir(), id))
-          .filter((v) => fs.existsSync(path.join(storeDir(), id, v, 'manifest.json')))
-          .sort((a, b) => a.localeCompare(b, 'en', { numeric: true }))
+        version = rules.latestVersion(fs.readdirSync(path.join(storeDir(), id)).filter((v) => fs.existsSync(path.join(storeDir(), id, v, 'manifest.json'))))
       } catch {
         /* dossier illisible : ignoré */
       }
-      if (versions.length) out.push({ id, dir: path.join(storeDir(), id, versions[versions.length - 1]) })
+      if (version) out.push({ id, dir: path.join(storeDir(), id, version) })
     }
     return out
   }
@@ -128,6 +143,7 @@ module.exports = function createExtensions(host) {
       removeTab: (_tab, w) => w && [...windows.values()].includes(w) && w.close(),
       removeWindow: (w) => [...windows.values()].includes(w) && w.close(),
     })
+    guardCalls(s, api)
     apis.set(s, api)
     preload('homedash-extension-worker', 'extension-worker-preload.js')
     // Compteur ou icône changé : la barre du haut de la page se relit.
@@ -142,6 +158,29 @@ module.exports = function createExtensions(host) {
       if (g && !g.isDestroyed() && g.session === s) addTab(api, g)
     }
     return api
+  }
+
+  /**
+   * La bibliothèque croit l'identifiant écrit dans le message : on le compare à l'appelant réel, et on refuse ce
+   * qu'elle laisserait passer (cookies sans permission, `file:`). Sans ce point d'accroche, pas d'extension du tout.
+   */
+  function guardCalls(s, api) {
+    const router = api.ctx?.router
+    if (typeof router?.onExtensionMessage !== 'function' || typeof router.addListener !== 'function') throw new Error('electron-chrome-extensions a changé')
+    const permissions = (id) => s.extensions.getExtension(id)?.manifest?.permissions
+    const call = router.onExtensionMessage.bind(router)
+    router.onExtensionMessage = async (event, claimed, handler, ...args) => {
+      const caller = rules.callerId(event)
+      const why = rules.refusedCall({ handler, args, caller, claimed, permissions: permissions(caller) })
+      if (why) throw new Error(`${handler} refusé : ${why}`)
+      return call(event, claimed, handler, ...args)
+    }
+    const listen = router.addListener.bind(router)
+    router.addListener = (listener, id, name) => {
+      // `cookies.onChanged` livre les valeurs : même permission que `chrome.cookies`.
+      if (String(name).startsWith('cookies.') && !permissions(id)?.includes('cookies')) return
+      return listen(listener, id, name)
+    }
   }
 
   let changeTimer = null
@@ -179,7 +218,8 @@ module.exports = function createExtensions(host) {
       try {
         apiFor(s)
       } catch (err) {
-        console.error('extensions : API Chrome indisponibles', err)
+        console.error('extensions : API Chrome indisponibles, aucune extension chargée', err)
+        return
       }
       for (const { id: key, dir } of list) {
         if (mine.has(key)) continue
@@ -244,7 +284,7 @@ module.exports = function createExtensions(host) {
       if (!before.length) return 0
       host.setupSite(host.sitePartition)
       await prepare(host.sitePartition)
-      const { updateExtensions } = require('electron-chrome-web-store')
+      const { updateExtensions } = webStore()
       await updateExtensions(session.fromPartition(host.sitePartition))
       // La bibliothèque a rechargé la session commune et effacé l'ancien dossier : les autres suivent.
       const moved = fromStore().filter((x) => before.some((b) => b.id === x.id && b.dir !== x.dir))
@@ -279,19 +319,6 @@ module.exports = function createExtensions(host) {
 
   const full = () => fromStore().length >= EXT_MAX
 
-  /** Lien du Store, ou identifiant seul → identifiant. */
-  function storeId(text) {
-    const t = String(text || '').trim()
-    if (STORE_ID.test(t)) return t
-    try {
-      const u = new URL(t)
-      if (u.hostname !== 'chromewebstore.google.com' && u.hostname !== 'chrome.google.com') return ''
-      return u.pathname.split('/').find((p) => STORE_ID.test(p)) || ''
-    } catch {
-      return ''
-    }
-  }
-
   /** Lien collé : téléchargée à part, confirmée, puis seulement rangée et chargée. Renvoie une erreur lisible ou ''. */
   async function installFromLink(link) {
     const id = storeId(link)
@@ -300,7 +327,7 @@ module.exports = function createExtensions(host) {
     if (full()) return `${EXT_MAX} extensions au plus.`
     const staging = path.join(app.getPath('userData'), 'Extensions.staging')
     try {
-      const { downloadExtension } = require('electron-chrome-web-store')
+      const { downloadExtension } = webStore()
       fs.rmSync(path.join(staging, id), { recursive: true, force: true })
       const dir = await downloadExtension(id, staging)
       const manifest = readManifest(dir)
@@ -322,6 +349,56 @@ module.exports = function createExtensions(host) {
 
   let storeWindow = null
   let storeReady = null
+  const storeParent = () => (storeWindow && !storeWindow.isDestroyed() ? storeWindow : host.win())
+
+  /**
+   * Ce que la bibliothèque voit comme « extensions de la session du Store » : la liste du disque. Rien n'y est
+   * jamais chargé ni exécuté (une extension y aurait les messages du Store, donc la main sur le disque) ; après
+   * un téléchargement, `loadExtension` ne fait que charger dans les sites.
+   */
+  function storeShim() {
+    const fake = ({ id, dir }) => {
+      const manifest = readManifest(dir)
+      return { id, path: dir, url: `chrome-extension://${id}/`, manifest, name: localized(dir, manifest, manifest.name), version: manifest.version }
+    }
+    const find = (id) => fromStore().find((x) => x.id === id)
+    return {
+      getExtension: (id) => (find(id) ? fake(find(id)) : null),
+      getAllExtensions: () => fromStore().map(fake),
+      loadExtension: async (dir) => {
+        const hit = fromStore().find((x) => x.dir === path.resolve(dir))
+        if (!hit) throw new Error('extension non reconnue')
+        host.setupSite(host.sitePartition)
+        void prepareAll()
+        return fake(hit)
+      },
+      removeExtension: () => undefined,
+    }
+  }
+
+  /** « Retirer » depuis le Store : identifiant vérifié, extension installée, confirmation. */
+  async function uninstallFromStore(event, id) {
+    if (event.sender.session !== session.fromPartition(STORE_PARTITION) || event.senderFrame?.origin !== STORE_ORIGIN) return 'unknown_error'
+    if (!isStoreId(id) || !isStored(id)) return 'invalid_id'
+    const r = await dialog.showMessageBox(storeParent(), {
+      type: 'question',
+      message: `Retirer « ${list().find((x) => x.id === id)?.name || id} » ?`,
+      buttons: ['Annuler', 'Retirer'],
+      defaultId: 0,
+      cancelId: 0,
+    })
+    if (r.response !== 1) return 'user_cancelled'
+    remove(id)
+    if (!event.sender.isDestroyed()) event.sender.send('chrome.management.onUninstalled', id)
+    return 'success'
+  }
+
+  function remove(id) {
+    if (!isStoreId(id) || !isStored(id)) return
+    unload(id)
+    fs.rmSync(path.join(storeDir(), id), { recursive: true, force: true })
+  }
+
   function setupStore() {
     if (storeReady) return storeReady
     const s = session.fromPartition(STORE_PARTITION)
@@ -329,33 +406,31 @@ module.exports = function createExtensions(host) {
     s.setUserAgent(ua)
     s.setPermissionRequestHandler((_wc, _p, done) => done(false))
     s.setPermissionCheckHandler(() => false)
-    const { installChromeWebStore } = require('electron-chrome-web-store')
-    // Une extension installée par le Store est d'abord chargée ici ; les sites la prennent aussitôt.
-    s.extensions.on('extension-loaded', () => {
-      host.setupSite(host.sitePartition)
-      void prepareAll()
-    })
-    // « Retirer » depuis le Store lui-même : la bibliothèque n'efface que sa session et le dossier ; les sites suivent.
-    // (La fermeture de la fenêtre décharge aussi, mais le dossier reste : rien à faire.)
-    s.extensions.on('extension-unloaded', (_e, ext) => setTimeout(() => !isStored(ext.id) && unload(ext.id), 500))
-    storeReady = installChromeWebStore({
-      session: s,
-      extensionsPath: storeDir(),
-      loadExtensions: false,
-      autoUpdate: false,
-      beforeInstall: async (details) => {
-        const parent = storeWindow && !storeWindow.isDestroyed() ? storeWindow : host.win()
-        if (isStored(details.id) || full()) {
-          await dialog.showMessageBox(parent, {
-            type: 'info',
-            message: isStored(details.id) ? 'Cette extension est déjà ajoutée.' : `${EXT_MAX} extensions au plus.`,
-            detail: 'Elles se gèrent dans Réglages → Mes sites → Extensions.',
-          })
-          return { action: 'deny' }
-        }
-        return { action: (await confirm(parent, details.localizedName || details.manifest.name)) ? 'allow' : 'deny' }
-      },
-    })
+    Object.defineProperty(s, 'extensions', { value: storeShim(), configurable: false })
+    storeReady = webStore()
+      .installChromeWebStore({
+        session: s,
+        extensionsPath: storeDir(),
+        loadExtensions: false,
+        autoUpdate: false,
+        beforeInstall: async (details) => {
+          if (!isStoreId(details.id) || details.frame?.origin !== STORE_ORIGIN) return { action: 'deny' }
+          if (isStored(details.id) || full()) {
+            await dialog.showMessageBox(storeParent(), {
+              type: 'info',
+              message: isStored(details.id) ? 'Cette extension est déjà ajoutée.' : `${EXT_MAX} extensions au plus.`,
+              detail: 'Elles se gèrent dans Réglages → Mes sites → Extensions.',
+            })
+            return { action: 'deny' }
+          }
+          return { action: (await confirm(storeParent(), details.localizedName || details.manifest.name)) ? 'allow' : 'deny' }
+        },
+      })
+      .then(() => {
+        // La bibliothèque efface `Extensions/<id>` sans vérifier `id` ni demander : remplacé.
+        ipcMain.removeHandler('chrome.management.uninstall')
+        ipcMain.handle('chrome.management.uninstall', uninstallFromStore)
+      })
     return storeReady
   }
 
@@ -397,8 +472,6 @@ module.exports = function createExtensions(host) {
     })
     w.on('closed', () => {
       storeWindow = null
-      const s = session.fromPartition(STORE_PARTITION)
-      for (const x of s.extensions.getAllExtensions()) s.extensions.removeExtension(x.id)
       changed()
     })
     void w.loadURL(`${STORE_ORIGIN}/category/extensions`).catch(() => undefined)
@@ -616,20 +689,16 @@ module.exports = function createExtensions(host) {
     } else if (action === 'update') {
       try {
         const n = await update()
-        return { list: list(), note: n ? `${n} extension${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour.` : 'Tout est à jour.' }
+        return { list: list(), warning: WARNING, note: n ? `${n} extension${n > 1 ? 's' : ''} mise${n > 1 ? 's' : ''} à jour.` : 'Tout est à jour.' }
       } catch (e) {
         console.error('extensions : mise à jour', e)
         error = "La recherche de mises à jour n'a pas abouti : réessaie plus tard."
       }
     } else if (action === 'remove') {
-      const id = String(req?.id || '')
-      if (isStored(id)) {
-        unload(id)
-        fs.rmSync(path.join(storeDir(), id), { recursive: true, force: true })
-      }
+      remove(String(req?.id || ''))
     } else if (action === 'settings') {
       const key = String(req?.id || '')
-      if (!isStored(key)) return { list: list() }
+      if (!isStored(key)) return { list: list(), warning: WARNING }
       host.setupSite(host.sitePartition)
       await prepare(host.sitePartition)
       const id = loaded.get(host.sitePartition)?.get(key)
@@ -648,7 +717,7 @@ module.exports = function createExtensions(host) {
       clickMenu(String(req?.key || ''))
       return { list: [] }
     }
-    return { list: list(), error }
+    return { list: list(), error, warning: WARNING }
   }
 
   ipcMain.handle('homedash:extensions', (e, req) => (host.fromHome(e) ? handle(req) : null))

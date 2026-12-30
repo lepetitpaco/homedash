@@ -59,12 +59,13 @@ desktop/                  l'appli (Electron)
                           ⌘⇧F depuis un site vers le mode focus (watchFocusKey)
   extensions.js           extensions du Chrome Web Store dans les sessions des sites, jamais celle de la page :
                           chargement, installation, mise à jour, icônes, clic droit, fenêtres, IPC homedash:extensions.
-                          Avec extension-worker-preload.js et extension-site-worker-preload.js
+                          Avec extension-rules.js (règles de sécurité, testées), extension-worker-preload.js et
+                          extension-site-worker-preload.js
   site-adapters.js        vue scindée (annonce `split-pass` avant une touche, pause des vidéos, molette synchronisée) : touche native ou clic par site (X, TikTok, Instagram) ; le seul fichier à
                           reprendre quand un de ces sites change ses pages
   session-keep.js         avant de quitter : cookies de session datés (90 jours) et stockage des sites écrit sur disque
   server.js               lance le serveur, intercepte http://localhost:7777 (sessions des sites :
-                          GET /api/file seulement)
+                          rien ; la session des fichiers de Mes sites, GET /api/file)
   updater.js              mise à jour par la dernière Release (sha512 vérifié, données sauvegardées, journal Windows)
   cpumeter.js             CPU par processus pour le journal de performance (une moyenne par lecteur), sans Electron
   assemble.sh             assemble desktop/app/ (coquille + server/ + public/ + CHANGELOG, GUIDE)

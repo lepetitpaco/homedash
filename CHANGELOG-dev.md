@@ -44,3 +44,9 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
   signalé.
 - Electron 44.13.4 ; mises à jour mineures et correctives des dépendances. Electron 45 attendra : il change la façon
   dont les sites en arrière-plan sont vus (voir #202).
+
+## paco/fix/extensions-securite
+
+- Sécurité des extensions (#203) : aucune extension dans la session du Store et retrait vérifié (un identifiant forgé
+  pouvait effacer un autre dossier) ; les sites et leurs extensions n'atteignent plus ni les fichiers du disque ni
+  l'API (les fichiers de Mes sites ont leur session à part) ; appelant vérifié, téléchargements chez Google en https.

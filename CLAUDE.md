@@ -291,7 +291,7 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 - Elle embarque tout (2.0) : `server.js` lance `server/host.js` dans un utilityProcess, et intercepte
   `http://localhost:7777` dans ses sessions (`protocol.handle('http')`) : **aucun port ouvert**, et la page
   garde son origine de toujours (localStorage, connexions, contexte sûr pour notifications et
-  presse-papiers). Les sessions des sites ne reçoivent que `GET /api/file`. Mode dev : `HOMEDASH_URL`
+  presse-papiers). Les sessions des sites ne reçoivent rien ; les fichiers de Mes sites ont la leur (`persist:homedash-files`, `GET /api/file` seulement). Mode dev : `HOMEDASH_URL`
   (ou `devUrl` dans desktop.json) charge une autre adresse, le serveur intégré ne démarre pas.
 - Données : `<userData>/data` (`app.getPath('userData')`, dossier `homedash` : même que la 1.x, donc
   sessions des sites gardées). `HOMEDASH_PROFILE=/dossier` : profil à part (tests).
@@ -320,16 +320,22 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   - `electron-chrome-web-store` vérifie l'origine par « commence par » : son préchargement ne va que sur la session
     `persist:homedash-store`, fenêtre verrouillée sur le Store. Jamais sur une session de sites. Son `autoUpdate` efface
     le dossier sous les autres sessions : laissé coupé, `update()` recharge tout.
+  - **Sécurité, à ne pas défaire** (règles pures et testées dans `extension-rules.js`) : aucune extension ne tourne
+    dans la session du Store (`storeShim`) ; `chrome.management.uninstall` est le nôtre (celui de la bibliothèque fait
+    `rm -r` sur l'id reçu) ; les appels `chrome.*` sont comparés à l'appelant réel (`guardCalls`) ; téléchargements en
+    https chez Google ; seuls les dossiers `<version>_0`. Les sessions de sites ne reçoivent rien de homedash (ni
+    l'adresse interne, ni le port du dev ou de l'accès navigateur) ; les fichiers de Mes sites vont dans
+    `persist:homedash-files`, sans extension. Ne jamais charger d'extension dans cette session ni dans celle de la page.
   - Electron n'émet pas `runtime.onInstalled` et oublie les `contextMenus` au redémarrage : `extension-worker-preload.js`.
   - Le préchargement de la bibliothèque laisse un objet `electron` dans le service worker d'un **site** :
     `extension-site-worker-preload.js` (enregistré avant) l'en empêche ; « Unable to load preload script » au journal est
     alors attendu.
   - L'appli utilise `webRequest` : les `chrome.webRequest` des extensions ne reçoivent rien. `storage.sync` échoue dans
-    un content script. `chrome.cookies` de la bibliothèque ne vérifie pas la permission.
+    un content script.
   - Jamais `enablePreferredSizeMode` (la `PopupView` de la bibliothèque comprise) : sous Electron 44 la fenêtre ne
-    chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante). Sous
-    Linux, un 2e lancement donne une page blanche (service worker de la page, déjà avant #203) : effacer
-    `<profil>/Service Worker` entre deux essais.
+    chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante). Page blanche
+    au 2e lancement sous Linux/xvfb (service worker de la page) : vue pendant #203, non reproduite à la vérification ;
+    si elle revient, effacer `<profil>/Service Worker`.
 - **Electron 45 : pas sans décision** (#202, essayé avec 45.0.0 et 45.8.3 sous xvfb) : une webview garée hors écran
   (`.is-parked`) devient `visibilityState: 'hidden'` (minuteries à 1/s, plus de rAF) même fenêtre ouverte ; sous 44.13.4
   elle reste `visible`. Avant de monter : vérifier compteurs, notifications et médias des sites garés.
