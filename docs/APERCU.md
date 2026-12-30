@@ -93,7 +93,9 @@ issue GitHub.
 
 ![Les notifications](screenshots/cloche.jpg)
 
-CI cassée ou réparée, PR mergée, Renovate, branche locale à nettoyer, nouvelle version de homedash.
+En trois zones : **À faire** (la seule comptée : revue demandée, CI en échec, Renovate en échec, rapport à publier, branches
+à nettoyer…), **Messages** (les notifications de tes sites, appli de bureau) et **Activité** (PR mergée, commentaires,
+mentions, nouvelle version de homedash).
 
 ## Réglages
 

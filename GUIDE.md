@@ -74,9 +74,13 @@ même sans aucun site : son **＋** ajoute le premier.
   - Quand un site est affiché, son **icône** est en haut (un clic ouvre sa fenêtre), et ses entrées sont dans le **clic
     droit** du site. **⚙ Réglages** ouvre sa fenêtre ou sa page d'options : ces réglages valent pour tes sites sans compte
     à part (chaque compte garde les siens).
+  - Le bouton **🧩** de la barre du haut (dès qu'une extension est installée) les liste toutes : *Ouvrir* (sur un site
+    affiché), *⚙ Réglages*, *Gérer les extensions*, *Chrome Web Store*.
+  - L'ajout depuis un dossier n'existe plus : une extension ajoutée ainsi n'est plus chargée, reprends-la sur le Store.
   - **Ce qui ne marche pas, ou pas comme dans Chrome** :
-    - les bloqueurs et autres extensions qui filtrent le trafic avec `chrome.webRequest` ne voient rien passer
-      (`declarativeNetRequest` n'a pas été essayé) ;
+    - les bloqueurs de publicité et autres extensions qui filtrent le trafic (Ghostery, uBlock…) ne bloquent
+      probablement rien, même s'ils s'affichent normalement : ni `chrome.webRequest` ni `declarativeNetRequest`
+      n'ont eu d'effet à l'essai ;
     - les raccourcis clavier des extensions (`chrome.commands`) ne marchent pas ;
     - `storage.sync` échoue dans un script injecté dans la page, et rien ne se synchronise avec ton compte Chrome ;
     - une extension ne crée pas d'onglet : un lien qu'elle ouvre après ton clic part dans ton navigateur, et ses pages
@@ -135,7 +139,8 @@ homedash dans sa propre fenêtre, sur Mac et Windows. Elle n'ouvre aucun port ; 
 
 #### Ce qu'elle ajoute
 
-- **Tous les sites s'affichent**, Gmail et Chat compris. Tu t'y connectes une fois, c'est gardé.
+- **Tous les sites s'affichent**, Gmail et Chat compris. Tu t'y connectes une fois, c'est gardé, même après avoir
+  quitté ou mis à jour l'appli (les connexions « de session » sont gardées 90 jours, voir [Confidentialité](PRIVACY.md)).
 - **Non-lus** sur les icônes de la barre et sur l'icône de l'appli (Dock, barre des tâches).
 - **Un site = un seul endroit** : un lien vers un de tes sites (Gmail, Chat, GitHub…) l'ouvre dans ce
   site, dans la barre de gauche, avec son compte ; une page déjà ouverte est simplement réaffichée. Un lien
@@ -277,8 +282,8 @@ La cloche, en haut à droite, en trois zones. Son nombre ne compte que **ce qui 
 
 #### Comment faire
 
-- **Voir** : clic sur la cloche ; *Tout voir* ouvre l'historique de l'activité. Filtres *Tout*, *GitHub & Local*,
-  *Basecamp*, *Trello* (ces deux derniers quand le service est connecté).
+- **Voir** : clic sur la cloche ; *Tout voir* ouvre l'historique de l'activité. Avec Basecamp ou Trello connecté,
+  des filtres : *Tout*, *GitHub & Local*, *Basecamp*, *Trello* (les *Messages* ne s'affichent que sous *Tout*).
 - **Notifs Basecamp** : les non lues dans *À faire*, puis, une fois lues, dans *Activité*, où elles **restent**.
 - **Messages des sites** : *effacer* les retire de la cloche (rien ne change dans le site). Pour en couper un :
   *Réglages → Notifications → Messages des sites*. homedash les garde **en mémoire seulement** : le recharger ou
@@ -381,7 +386,7 @@ les rapports que tu publies.
 2. **La confier à Claude Code** : à la création, une commande est copiée (`cd ~/dev/api && claude '…'`) :
    colle-la dans un terminal. La consigne est dans l'issue : faire le travail, poster un rapport
    (`<!-- homedash:bc-report -->`), fermer l'issue.
-3. **Publier le rapport** : la cloche sonne (*📤 Rapport prêt*). **📤 publier sur BC**, à côté de la
+3. **Publier le rapport** : il arrive dans la cloche, sous *À faire* (*📤 Rapport à publier*). **📤 publier sur BC**, à côté de la
    tâche ou dans **🐙 Issues GitHub**, le poste en commentaire de la tâche, à ton nom, une seule fois.
    ✕ écarte une issue sans rien envoyer.
 
@@ -469,7 +474,7 @@ garde tes modifications en brouillon, retrouvées au retour.
 | 🎛 Affichage | Ce qui s'affiche (horloge, tuiles…), largeur de la page ; repliés : densité de Raccourcis, colonnes GitHub / Local, tuiles, test des voyants |
 | ◫ Vue scindée | Ce qui pré-remplit une nouvelle vue (Flux / Messagerie, défilement synchronisé, actions par site) ; les lettres affichées du clavier (automatique, AZERTY, QWERTY) |
 | 🔔 Notifications | Ce qui compte dans la cloche (par type : compter, discret, masqué), messages des sites, notifications du bureau, compteur sur l'icône de l'appli |
-| 💾 Sauvegardes | Les 5 dernières à restaurer, *Voir tout* pour faire le ménage ; export complet pour une autre machine |
+| 💾 Sauvegardes | Les 5 dernières à restaurer, *Voir tout* pour faire le ménage ; *Changer de machine* (export complet, import) |
 | 📖 Aide | Ce guide, et *Diagnostic* : journal d'erreurs et journal de performance. le numéro de version, en haut : le changelog complet et **✨ Quoi de neuf** |
 
 **Couper une fonctionnalité** (🧩 Fonctionnalités) : décochée, elle disparaît de la page (onglet,
@@ -488,7 +493,7 @@ quelque chose a changé, et avant chaque mise à jour.
 - **Revenir en arrière** : *Restaurer* sur une ligne. L'état actuel est sauvegardé juste avant.
 - **Faire le ménage** : *Voir tout*, coche des lignes (ou *Tout*, *Les automatiques*, *Plus de 7 jours*),
   puis *Supprimer la sélection*.
-- **Changer de machine** (un Mac et un PC, par exemple) : en bas de la page, *Export complet*, avec un mot
+- **Changer de machine** (un Mac et un PC, par exemple) : le bloc en bas de la page, *Export complet*, avec un mot
   de passe. Le fichier `.homedash` emporte, chiffrés : réglages, notes, jetons GitHub, Basecamp et Trello,
   et les cookies de tes sites (depuis l'appli de bureau).
 - **Importer** : un seul bouton, *Importer un fichier…*, pour un export `.homedash` (avec son mot de
