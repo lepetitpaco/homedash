@@ -87,6 +87,36 @@ function server(rows: Row[]) {
   }
 }
 
+/** Familles de processus (desktop/cpumeter.js), dans l'ordre d'affichage. */
+const KINDS: [string, string][] = [
+  ['main', 'appli'],
+  ['gpu', 'affichage'],
+  ['server', 'serveur'],
+  ['page', 'page homedash'],
+  ['sites', 'sites'],
+  ['frames', 'cadres et extensions'],
+  ['utility', 'réseau, son, vidéo'],
+  ['other', 'autres'],
+]
+
+/**
+ * CPU par famille, fenêtre visible ou cachée. Seules les mesures qui ont le
+ * détail comptent : celles d'avant ne couvraient que quelques secondes (#202).
+ */
+function cpuDetail(samples: Row[]) {
+  const part = (visible: boolean) => {
+    const rs = samples.filter((s) => s.cpu_by && !s.mixed && s.visible === visible)
+    if (!rs.length) return null
+    return {
+      n: rs.length,
+      cpu: r1(avg(rs.map((s) => s.cpu))),
+      audible: rs.filter((s) => ((s.tabs || []) as Row[]).some((t) => t.audible)).length,
+      by: KINDS.map(([k, label]) => ({ kind: label, cpu: r1(avg(rs.map((s) => s.cpu_by[k] || 0))) })),
+    }
+  }
+  return { visible: part(true), hidden: part(false) }
+}
+
 function app(rows: Row[], pageRows: Row[]) {
   const samples = rows.filter((r) => r.kind === 'sample')
   const per = new Map<string, Row[]>()
@@ -104,13 +134,17 @@ function app(rows: Row[], pageRows: Row[]) {
       loads.set(k, [...(loads.get(k) || []), r.ms])
     }
   }
+  // CPU : seulement les mesures qui ont le détail ; celles d'avant ne couvraient que quelques secondes (#202).
+  const measured = samples.filter((s) => s.cpu_by)
+  const measuredTabs = new Set(measured.flatMap((s) => (s.tabs || []) as Row[]))
+  const meanCpu = (xs: unknown[]) => (nums(xs).length ? r1(avg(xs)) : null)
   const tabs = [...per].map(([name, ts]) => {
     const ms = loads.get(name.split(' (')[0]) || []
     return {
       tab: name,
       mb: Math.round(avg(ts.map((t) => t.mb))),
       peak_mb: Math.round(top(ts.map((t) => t.mb))),
-      cpu: r1(avg(ts.map((t) => t.cpu))),
+      cpu: meanCpu(ts.filter((t) => measuredTabs.has(t)).map((t) => t.cpu)),
       seen: ts.length,
       load_s: ms.length ? r1(avg(ms) / 1000) : null,
       loads: ms.length,
@@ -135,7 +169,7 @@ function app(rows: Row[], pageRows: Row[]) {
         reason: sp.reason,
         grew_mb: sp.grew_mb || 0,
         total_mb: sp.total_mb,
-        cpu: sp.cpu,
+        cpu: sp.cpu_by ? (sp.cpu as number) : null,
         tabs: [...((sp.tabs || []) as Row[])]
           .sort((a, b) => (b.mb || 0) - (a.mb || 0))
           .slice(0, 3)
@@ -151,8 +185,9 @@ function app(rows: Row[], pageRows: Row[]) {
     samples: samples.length,
     mem_mb: Math.round(avg(samples.map((s) => s.total_mb))),
     mem_peak_mb: Math.round(top(samples.map((s) => s.total_mb))),
-    cpu: r1(avg(samples.map((s) => s.cpu))),
-    cpu_peak: r1(top(samples.map((s) => s.cpu))),
+    cpu: meanCpu(measured.map((s) => s.cpu)),
+    cpu_peak: measured.length ? r1(top(measured.map((s) => s.cpu))) : null,
+    cpu_detail: cpuDetail(samples),
     page_mb: Math.round(avg(samples.map((s) => s.page_mb))),
     tabs,
     spikes,
@@ -221,20 +256,26 @@ export function text(daysReport: DayReport[]): string {
     lines.push('Appli de bureau')
     if (a.samples) {
       lines.push(
-        `  total ${a.mem_mb} Mo (pic ${a.mem_peak_mb}), CPU ${a.cpu} % (pic ${a.cpu_peak}), page homedash ${a.page_mb} Mo, ${a.samples} mesures`,
+        `  total ${a.mem_mb} Mo (pic ${a.mem_peak_mb})${a.cpu === null ? '' : `, CPU ${a.cpu} % (pic ${a.cpu_peak})`}, page homedash ${a.page_mb} Mo, ${a.samples} mesures`,
       )
+      for (const [state, d] of [['visible', a.cpu_detail.visible], ['cachée', a.cpu_detail.hidden]] as const) {
+        if (!d) continue
+        const by = d.by.filter((x) => x.cpu > 0).map((x) => `${x.kind} ${x.cpu}`)
+        const sound = d.audible ? `, un site a du son sur ${d.audible}` : ''
+        lines.push(`  CPU fenêtre ${state} : ${d.cpu} % (${d.n} mesure${d.n > 1 ? 's' : ''}${sound})${by.length ? ` — ${by.join(', ')}` : ''}`)
+      }
       if (a.tabs.length) {
         lines.push('  par onglet (mémoire moyenne / pic, CPU moyen, chargement moyen) :')
         for (const t of a.tabs) {
           const load = t.load_s !== null ? `  ${t.load_s} s ×${t.loads}` : ''
-          lines.push(`    ${pad(t.tab, 28)} ${pad(t.mb, 5, true)} / ${pad(t.peak_mb, 5, true)} Mo  ${pad(t.cpu, 5, true)} %${load}`)
+          lines.push(`    ${pad(t.tab, 28)} ${pad(t.mb, 5, true)} / ${pad(t.peak_mb, 5, true)} Mo  ${pad(t.cpu ?? '—', 5, true)} %${load}`)
         }
       }
       const ev = Object.entries(a.events)
       if (ev.length) lines.push('  appli : ' + ev.map(([e, n]) => `${e} ×${n}`).join(', '))
       for (const sp of a.spikes)
         lines.push(
-          `  ⚠ pic à ${sp.at} (${sp.reason}, +${sp.grew_mb} Mo) : ${sp.total_mb} Mo, CPU ${sp.cpu} % — ` +
+          `  ⚠ pic à ${sp.at} (${sp.reason}, +${sp.grew_mb} Mo) : ${sp.total_mb} Mo${sp.cpu === null ? '' : `, CPU ${sp.cpu} %`} — ` +
             sp.tabs.map((t) => `${t.tab} ${t.mb} Mo`).join(', ') +
             (sp.before.length ? ` — juste avant : ${sp.before.join(', ')}` : ''),
         )

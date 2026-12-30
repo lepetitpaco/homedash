@@ -313,6 +313,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   `permissions` ni `contextMenus`. Popup ou page d'options : ⚙ dans Réglages, `openExtSettings()` (fenêtre sans Node,
   session commune `PARTITION`, navigation bornée à l'extension, mot `extension-settings`). Jamais
   `enablePreferredSizeMode` : sous Electron 44 la fenêtre ne chargeait plus ou se figeait. Testé dans Electron (Docker + xvfb : `--shm-size=1g`, sinon Chromium plante).
+- **Electron 45 : pas sans décision** (#202, essayé avec 45.0.0 et 45.8.3 sous xvfb) : une webview garée hors écran
+  (`.is-parked`) devient `visibilityState: 'hidden'` (minuteries à 1/s, plus de rAF) même fenêtre ouverte ; sous 44.13.4
+  elle reste `visible`. Avant de monter : vérifier compteurs, notifications et médias des sites garés.
 - Icônes de Mes sites : `SiteIcon` (recadrage canvas) via `/api/favicon?host=` ; le serveur ne
   contacte que le service de favicons, ou le site lui-même s'il est un onglet de la config. Jamais une
   adresse venue de la page.
@@ -514,6 +517,9 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
   `preloads()` (sites à non-lus), sinon au premier clic ; `sleep` les décharge.
 - Sondages : arrêt page cachée (`usePageVisible`), et `sameOr()` (pas de `setData` si rien n'a changé :
   sinon toute la page se redessine). GitHub sans page : `accounts.SLOW_EVERY` (3 min).
+- CPU dans l'appli (#202) : `percentCPUUsage` est la moyenne depuis le **dernier appel** à `getAppMetrics()`, d'où
+  qu'il vienne. Ne jamais la lire pour une mesure : `cpuMeter()` (`desktop/cpumeter.js`), un lecteur par usage, sur
+  `cumulativeCPUUsage`.
 - `accounts.remoteVersion()` ne bouge que si le distant change : chaque nouvelle version relance un
   scan Local complet du disque.
 - Une écriture de config déclenche `reloadAll()` (relecture GitHub) : ne pas écrire à chaque

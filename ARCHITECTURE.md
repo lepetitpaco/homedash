@@ -65,6 +65,7 @@ desktop/                  l'appli (Electron)
   server.js               lance le serveur, intercepte http://localhost:7777 (sessions des sites :
                           GET /api/file seulement)
   updater.js              mise à jour par la dernière Release (sha512 vérifié, données sauvegardées, journal Windows)
+  cpumeter.js             CPU par processus pour le journal de performance (une moyenne par lecteur), sans Electron
   assemble.sh             assemble desktop/app/ (coquille + server/ + public/ + CHANGELOG, GUIDE)
   electron-builder.yml    .dmg / .zip Mac (arm64, x64), setup.exe Windows, latest*.yml
   build-local.sh          l'appli construite sur ce Mac pour l'essayer (Docker + codesign ad hoc)

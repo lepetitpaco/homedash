@@ -28,3 +28,14 @@ Branche `paco/feature/sauvegardes-connexions`, pas fusionnée.
 - **Décidé** : l'export complet n'emporte pas le localStorage ni l'IndexedDB des sites. Ce sont des bases
   que Chromium écrit en continu, sans API pour les lire ou les remettre site par site, à la taille sans borne
   (des centaines de Mo pour une messagerie) : une copie de fichiers ne serait pas fiable. L'écran le dit.
+
+## paco/fix/perf-entretien (#202)
+
+- Journal de performance : CPU détaillé par processus (appli, affichage, serveur, page, sites…), fenêtre visible
+  contre cachée, dans Réglages → Aide et dans le texte à copier. Sites qui ont du son notés.
+- Mesure du CPU corrigée : elle ne couvrait que les dernières secondes avant le relevé, pas les 5 minutes. Les
+  chiffres de CPU d'avant ne sont pas comparables.
+- Contrôle de mise à jour : un GitHub injoignable au réveil est réessayé (10 s, 30 s, 1 min 30) avant d'être
+  signalé.
+- Electron 44.13.4 ; mises à jour mineures et correctives des dépendances. Electron 45 attendra : il change la façon
+  dont les sites en arrière-plan sont vus (voir #202).
