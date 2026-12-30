@@ -50,3 +50,7 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
 - Sécurité des extensions (#203) : aucune extension dans la session du Store et retrait vérifié (un identifiant forgé
   pouvait effacer un autre dossier) ; les sites et leurs extensions n'atteignent plus ni les fichiers du disque ni
   l'API (les fichiers de Mes sites ont leur session à part) ; appelant vérifié, téléchargements chez Google en https.
+
+## paco/fix/icones-messages (#204)
+
+- « Messages des sites » : l'icône d'un site choisie par adresse s'affichait en texte.

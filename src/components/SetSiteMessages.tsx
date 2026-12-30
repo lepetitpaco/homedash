@@ -1,6 +1,7 @@
 import { hasSiteNotifications } from '../lib/desktop'
 import { messagesOn } from '../lib/siteMessages'
 import type { CustomTab } from '../types'
+import SiteIcon, { isImageIcon } from './SiteIcon'
 
 /** Réglages → Notifications → « Messages des sites » (#204) : quels sites écrivent dans la cloche. */
 export default function SetSiteMessages({ tabs, onChange }: { tabs: CustomTab[]; onChange: (next: CustomTab[]) => void }) {
@@ -13,7 +14,9 @@ export default function SetSiteMessages({ tabs, onChange }: { tabs: CustomTab[];
     <div className="set-bell-kinds">
       {sites.map((t) => [
         <span key={`${t.id}-l`}>
-          <span className="set-bell-icon" aria-hidden="true">{t.icon || '🌐'}</span>
+          <span className="set-bell-icon" aria-hidden="true">
+            {isImageIcon(t.icon) ? <SiteIcon url={t.url} name={t.label} image={t.icon} /> : t.icon || <SiteIcon url={t.url} name={t.label} />}
+          </span>
           {t.label}
         </span>,
         <span key={`${t.id}-c`} className="xs-seg" role="radiogroup" aria-label={t.label}>
