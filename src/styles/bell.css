@@ -232,3 +232,19 @@
   font-size: 0.78rem;
   font-weight: 600;
 }
+
+/* Zones « À faire », « Messages », « Activité » (#204). */
+.bell-list .ev-row.is-todo {
+  grid-template-columns: minmax(0, 1fr);
+}
+.bell-list .ev-row.is-quiet .ev-title {
+  color: var(--text-dim);
+}
+.bell-none {
+  padding: 0.1rem 0.9rem 0.45rem;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+.bell-list button.ev-row .ev-main {
+  min-width: 0;
+}

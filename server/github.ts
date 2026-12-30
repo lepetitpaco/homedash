@@ -12,6 +12,7 @@
  */
 
 import * as events from './events.ts'
+import { Inbox } from './ghinbox.ts'
 import * as perflog from './perflog.ts'
 
 const MAX_WORKERS = 10
@@ -326,6 +327,10 @@ export class GitHubAccount {
   private authCache = new Map<string, [number, Record<string, any>]>()
   private etags = new Map<string, [string, unknown]>()
   private branchFacts = new Map<string, any>()
+  /** Revues demandées, commentaires et mentions (#204). */
+  private inbox = new Inbox()
+  /** Mes PRs au dernier passage où l'utilisateur affiché était moi : « À faire » ne suit pas un collègue. */
+  private myPrs: any[] = []
   private remoteState = new Map<string, { default: string; branches: Record<string, string>; ts: number }>()
   private remoteVer = 0
   /** Dépôts qui ont répondu 404 pendant cette passe, et passes de suite où c'est confirmé. */
@@ -393,6 +398,8 @@ export class GitHubAccount {
       this.etags.clear()
       this.authCache.clear()
       this.seeded.sections.clear()
+      this.inbox.reset()
+      this.myPrs = []
       this.suspects.clear()
       this.strikes.clear()
       this.invalidate()
@@ -776,6 +783,7 @@ export class GitHubAccount {
     const tasks = (
       await pmap(this.CFG.repos || [], MAX_WORKERS, async (repo: string) => {
         const pulls: any[] = (await this.gh(`/repos/${this.owner(repo)}/${repo}/pulls`, tok, { state: 'open', per_page: 20 })) || []
+        this.inbox.note(repo, pulls, this.CFG.me)
         return pulls.filter((pr) => pr.user?.login === user).map((pr) => [repo, pr] as [string, any])
       })
     ).flat()
@@ -1178,14 +1186,10 @@ export class GitHubAccount {
         // Marge : l'horloge de GitHub et la nôtre ne sont pas réglées à la seconde.
         const last = this.state.ts
         const since = last ? new Date((last - 600) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z') : null
-        const found = this.diff(before, this.data, known, since)
-        for (const e of found) {
-          // plusieurs comptes : le journal dit lequel
-          e.account = this.ACCOUNT.label || this.ACCOUNT.id
-          e.tag = `${this.ACCOUNT.id}:${e.tag}`
-        }
-        events.record(found)
+        this.record(this.diff(before, this.data, known, since))
       }
+      if (user === this.CFG.me && todo.includes('prs')) this.myPrs = this.data.prs
+      if (todo.includes('prs')) await this.readInbox(tok)
       await this.settleMissing(tok)
       this.state.ts = Date.now() / 1000
       this.state.error = null
@@ -1197,6 +1201,46 @@ export class GitHubAccount {
     } finally {
       this.state.building = false
     }
+  }
+
+  /** Ce qui vient d'arriver pour moi : demandes de revue, commentaires, mentions. */
+  private async readInbox(tok: string): Promise<void> {
+    const repos: string[] = this.CFG.repos || []
+    const mine = new Set(this.myPrs.map(prKey))
+    const get = (p: string, params: Record<string, unknown>) => this.gh(p, tok, params)
+    const found = [...this.inbox.newReviews(repos), ...(await this.inbox.comments(repos, (r) => this.owner(r), get, this.CFG.me, mine))]
+    this.record(found)
+  }
+
+  private record(found: events.Event[]): void {
+    for (const e of found) {
+      // plusieurs comptes : le journal dit lequel
+      e.account = this.ACCOUNT.label || this.ACCOUNT.id
+      e.tag = `${this.ACCOUNT.id}:${e.tag}`
+    }
+    events.record(found)
+  }
+
+  /** Ce qui attend une action sur ce compte, d'après l'état courant (`todo.ts`). */
+  todo(): { id: string; kind: string; level: string; source: string; title: string; body: string; repo: string; url: string }[] {
+    const up = this.CFG.upstream_repo || 'upstream'
+    const line = (kind: string, level: string, title: string, pr: any) => ({
+      id: `${kind}:${prKey(pr)}`,
+      kind,
+      level,
+      source: 'github',
+      title,
+      body: pr.title || '',
+      repo: pr.repo,
+      url: pr.url || '',
+    })
+    const failed = (list: any[]) => list.filter((p) => ciState(p) === 'fail')
+    return [
+      ...this.inbox.reviews(this.CFG.repos || []).map((pr) => line('gh-review', 'info', `👀 Revue demandée — ${pr.repo} #${pr.number}`, pr)),
+      ...failed(this.myPrs).map((pr) => line('pr-fail', 'bad', `✗ CI en échec — ${pr.repo} #${pr.number}`, pr)),
+      ...failed(this.data.renovate).map((pr) => line('ren-fail', 'bad', `🤖 Renovate en échec — ${pr.repo} #${pr.number}`, pr)),
+      ...failed(this.data.renovate_merged).map((pr) => line('rm-fail', 'bad', `⛔ ${up}${pr.version ? ` v${pr.version}` : ''} KO sur ${pr.repo}`, pr)),
+    ]
   }
 
   /** Lance un fetch si aucun n'est en cours : un seul point d'entrée. */

@@ -622,6 +622,29 @@ export function recordCleanup(repos: Record<string, any>[]): void {
   events.record(out)
 }
 
+// ── « À faire » : une seule ligne pour tout le ménage (#204) ────────────────────
+export function cleanupLine(repos: Record<string, any>[]): { id: string; kind: string; level: string; source: string; title: string; body: string; repo: string; url: string }[] {
+  const all = [...removable(repos).values()]
+  if (!all.length) return []
+  const names = [...new Set(all.map(([r]) => r.name as string))]
+  return [
+    {
+      id: 'local-cleanup',
+      kind: 'local-cleanup',
+      level: 'warn',
+      source: 'local',
+      title: all.length === 1 ? `🧹 1 branche à nettoyer` : `🧹 ${all.length} branches à nettoyer`,
+      body: names.join(', '),
+      repo: '',
+      url: '',
+    },
+  ]
+}
+
+export function todo(): ReturnType<typeof cleanupLine> {
+  return enabled() ? cleanupLine(data.repos) : []
+}
+
 // ── État partagé ────────────────────────────────────────────────────────────────
 const data: { repos: Record<string, any>[] } = { repos: [] }
 const state = {

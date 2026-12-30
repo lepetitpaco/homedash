@@ -44,6 +44,7 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { id: 'split', icon: '◫', label: 'Vue scindée', section: 'set-split', keywords: 'scindée côte à côte plusieurs sites double écran multi-fenêtre messagerie flux copie classic scroll son clavier azerty qwerty mixage pause vidéos défilement synchronisé molette actions par site vue enregistrée ajouter une vue scindée modifier la vue' },
   { id: 'notifs', icon: '🔔', label: 'Notifications', section: 'set-notifs', keywords: 'notifications bureau alertes compteur icône dock sourdine' },
   { id: 'bell-kinds', icon: '🔕', label: 'Notifications › Ce qui compte dans la cloche', section: 'set-notifs', keywords: 'cloche trop de notifications types renovate ci discret masquer compteur bruit' },
+  { id: 'site-messages', icon: '📨', label: 'Notifications › Messages des sites', section: 'set-notifs', keywords: 'messages notifications des sites cloche couper par site gmail discord' },
   { id: 'backups', icon: '💾', label: 'Sauvegardes', section: 'set-backups', keywords: 'sauvegarde restaurer backup export importer autre machine' },
   { id: 'guide', icon: '📖', label: 'Guide', section: 'help-guide', keywords: 'aide guide comment faire documentation raccourcis clavier' },
   { id: 'diag', icon: '🩺', label: 'Diagnostic', section: 'help-diag', keywords: 'erreurs journal performance lenteur bug mémoire' },

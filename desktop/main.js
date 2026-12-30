@@ -20,6 +20,7 @@ const path = require('node:path')
 const server = require('./server')
 const { afterStart, runUpdate } = require('./updater')
 const adapters = require('./site-adapters')
+const siteNotif = require('./site-notif')
 
 // Profil à part (tests, seconde instance) : HOMEDASH_PROFILE=/un/dossier. Sans
 // lui, ~/Library/Application Support/homedash (Mac), %APPDATA%\homedash (Windows).
@@ -630,6 +631,8 @@ function setupTabsSession(partition) {
   const allowed = new Set(['notifications', 'clipboard-read', 'clipboard-sanitized-write', 'fullscreen', 'media'])
   s.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)))
   s.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
+  // Copie des notifications des sites pour la cloche (site-notif.js, #204).
+  siteNotif.attach(s, partition, { guests, send: (msg) => win && !win.isDestroyed() && win.webContents.send('homedash:site-notification', msg) })
   void loadExtensions(partition)
 }
 

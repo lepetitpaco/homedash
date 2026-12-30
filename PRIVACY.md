@@ -12,6 +12,7 @@ Dans le profil de l'appli : `~/Library/Application Support/homedash` (Mac), `%AP
 | --- | --- |
 | Liens, notes, réglages, compteurs d'ouverture, historique de la cloche, stats Basecamp (effacées à la déconnexion) | `data/` |
 | Jetons GitHub, Basecamp (et Trello) | `data/secrets.json`, lisible par toi seul ; jamais envoyés à la page ni mis dans une sauvegarde simple |
+| Notifications de tes sites recopiées dans la cloche (appli de bureau) | **en mémoire seulement** : jamais écrites par homedash, ni au journal, ni envoyées ailleurs (le navigateur intégré garde, comme Chrome, les notifications d'un service worker dans les données du site) |
 | Connexions de tes sites (cookies de Gmail, Chat…) | le profil de l'appli, comme dans un navigateur |
 | Sauvegardes automatiques | `data/backups/` |
 | Dernières pages vues dans les vues Flux (une adresse par panneau, sans `#…` ni paramètre de jeton ou de code), pour reprendre où tu en étais ; *Repartir du début* les efface | `data/` et ses sauvegardes, jamais envoyées ailleurs |
@@ -26,7 +27,7 @@ Uniquement vers les services que tu branches, avec tes propres accès :
 
 | Vers | Pourquoi |
 | --- | --- |
-| GitHub (`api.github.com`) | Tes repos, branches, PRs, workflows en cours ; la création d'une issue quand tu la demandes ; la recherche de mises à jour (Releases de homedash) |
+| GitHub (`api.github.com`) | Tes repos, branches, PRs, workflows en cours, revues demandées, commentaires récents (leur texte n'est pas gardé) ; la création d'une issue quand tu la demandes ; la recherche de mises à jour (Releases de homedash) |
 | Basecamp (`launchpad.37signals.com`, `*.basecampapi.com`) | Tes tâches, en lecture ; pour 📊 Stats, les tâches et cartes de tes projets (à l'ouverture du panneau, ou en arrière-plan si tu l'actives) ; le rapport que tu publies, au clic |
 | Trello (`api.trello.com`), si branché | Tes tableaux, en lecture ; le rapport que tu publies, au clic |
 | Le service d'icônes (Google Favicons par défaut) | Le nom de domaine de tes liens, pour afficher leur icône. Désactivable : *Réglages → Affichage → Icônes des sites* |

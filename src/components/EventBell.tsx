@@ -2,14 +2,42 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useDismiss } from '../hooks/useDismiss'
 import type { BcData } from '../lib/basecamp'
 import type { TrData } from '../lib/trello'
-import type { HdEvent, InApp } from '../lib/events'
+import { hhmm, type HdEvent, type InApp, type TodoLine } from '../lib/events'
 import { agoShort } from '../lib/local'
 import { notifState, toggleNotifications, type NotifState } from '../lib/notifications'
 import { confirmDialog } from './ConfirmHost'
 import { EventRow } from './EventFeed'
-import { groupEvents, othersOf } from '../lib/bellPrefs'
+import { activityOf, groupEvents, levelOf, othersOf, titleOf, type BellPrefs } from '../lib/bellPrefs'
+import type { SiteMessage } from '../lib/siteMessages'
+import type { CustomTab } from '../types'
 
 const SHOWN = 20
+
+/** Une ligne « À faire » : même rangée que le journal, sans heure (c'est un état, pas un moment). */
+function TodoRow({ line: t, quiet, showAccount, onHere, onOut }: { line: TodoLine; quiet: boolean; showAccount: boolean; onHere?: () => void; onOut: () => void }) {
+  const cls = `ev-row is-todo is-${t.level}${quiet ? ' is-quiet' : ''}`
+  const inner = (
+    <div className="ev-main">
+      <div className="ev-title">
+        {showAccount && t.account ? <span className="ev-account">{t.account}</span> : null}
+        {t.title}
+      </div>
+      {t.body ? <div className="ev-body">{t.body}</div> : null}
+    </div>
+  )
+  if (onHere)
+    return (
+      <button className={cls} onClick={onHere} title={t.source === 'local' ? "Ouvrir l'onglet Local" : 'Ouvrir dans homedash'}>
+        {inner}
+      </button>
+    )
+  if (!t.url) return <div className={cls}>{inner}</div>
+  return (
+    <a className={cls} href={t.url} target="_blank" rel="noreferrer" title={t.url} onClick={onOut}>
+      {inner}
+    </a>
+  )
+}
 
 /** Notifs Basecamp : une icône par rubrique. */
 const BC_ICON: Record<string, string> = {
@@ -33,26 +61,25 @@ const NOTIF_LABEL: Record<NotifState, string> = {
 }
 
 /**
- * Une seule cloche pour tout, une seule liste : en tête les notifications
- * Basecamp non lues (en direct), puis le journal de homedash (CI, PRs, Local…
- * et les notifs Basecamp passées, qui restent une fois lues : issue #41). Filtres
- * Tout · GitHub & Local · Basecamp quand Basecamp est connecté. La pastille
- * additionne les deux. Ouvrir efface les nouveautés du journal ; une notif
- * Basecamp, elle, reste comptée tant qu'elle n'est pas lue dans Basecamp
- * (lecture seule : on ne la marque jamais).
- *
- * Cloche de la barre du haut : le journal n'est pas un endroit où l'on travaille,
- * c'est un fil qu'on consulte quand la pastille s'allume, puis on revient à ce
- * qu'on faisait. D'où un panneau qui s'ouvre par-dessus l'onglet courant au lieu
- * d'un onglet à part. L'historique complet reste accessible par « Tout voir ».
- *
- * Ouvrir le panneau vaut lecture : la pastille s'efface. Le repère « nouveau »
- * est figé à l'ouverture, comme dans la page complète, pour ne pas s'effacer
- * sous les yeux.
+ * Une seule cloche, trois zones (#204) :
+ *  · **À faire** : ce qui attend une action maintenant (CI en échec, revue demandée, Renovate KO, rapport à publier,
+ *    branches à nettoyer, notifs Basecamp / Trello non lues), d'après l'état courant : la ligne part quand c'est réglé.
+ *    Seule zone comptée ;
+ *  · **Messages** : les notifications des sites (appli de bureau), en mémoire seulement ;
+ *  · **Activité** : ce qui est simplement arrivé (journal), une PR = une ligne. Jamais comptée.
+ * Ouvrir la cloche marque l'activité comme lue ; le repère « nouveau » est figé à l'ouverture.
  */
+type Message = SiteMessage & { tab: CustomTab }
+
 export default function EventBell({
   events,
-  unseen,
+  todo,
+  count,
+  latest,
+  prefs,
+  messages,
+  onOpenMessage,
+  onClearMessages,
   seen,
   error,
   onOpen,
@@ -73,7 +100,15 @@ export default function EventBell({
   /** « Mes cartes → » : l'onglet Trello. */
   onOpenTrello?: () => void
   events: HdEvent[]
-  unseen: number
+  todo: TodoLine[]
+  /** Le compteur : « À faire » seulement. */
+  count: number
+  /** `seq` du plus récent : panneau ouvert, ce qui arrive est lu. */
+  latest: number
+  prefs: BellPrefs | undefined
+  messages: Message[]
+  onOpenMessage: (m: Message) => void
+  onClearMessages: () => void
   seen: number
   error: string | null
   /** Appelé à l'ouverture et à chaque nouvel événement panneau ouvert : marque comme lu. */
@@ -88,9 +123,9 @@ export default function EventBell({
   const [filter, setFilter] = useState<Filter>('all')
   const bc = basecamp?.enabled ? basecamp : null
   const tr = trello?.enabled ? trello : null
-  const bcUnread = bc?.unreads.length ?? 0
-  const trUnread = tr?.unreads.length ?? 0
-  const total = unseen + bcUnread + trUnread
+  // « Masqué » vaut aussi pour les non lues en direct.
+  const bcAll = bc && levelOf(prefs, 'bc-notif') !== 'hide' ? bc.unreads : []
+  const trAll = tr && levelOf(prefs, 'tr-notif') !== 'hide' ? tr.unreads : []
   const wrap = useRef<HTMLDivElement>(null)
   const close = useCallback(() => setOpen(false), [])
 
@@ -105,7 +140,7 @@ export default function EventBell({
   // Panneau ouvert = lu, y compris ce qui arrive pendant qu'on le regarde.
   useEffect(() => {
     if (open) onOpen()
-  }, [open, unseen, onOpen])
+  }, [open, latest, onOpen])
 
   useDismiss(open, wrap, close)
 
@@ -115,19 +150,16 @@ export default function EventBell({
     ...(bc?.unreads ?? []).map((n) => `bc:notif:${n.id}`),
     ...(tr?.unreads ?? []).map((n) => `tr:notif:${n.id}`),
   ])
-  const journal = events.filter((e) => {
-    if (unreadTags.has(e.tag)) return false
-    if (filter === 'all') return true
-    if (filter === 'code') return CODE_SOURCES.has(e.source)
-    if (filter === 'basecamp') return e.source === 'basecamp'
-    return e.source === 'trello'
-  })
+  const inFilter = (source: string) => (filter === 'all' ? true : filter === 'code' ? CODE_SOURCES.has(source) : source === filter)
+  const journal = activityOf(events, todo).filter((e) => !unreadTags.has(e.tag) && inFilter(e.source))
   // Une version Renovate sur six repos = une ligne (issue #131).
   const groups = groupEvents(journal)
   const shown = groups.slice(0, SHOWN)
-  const unreads = bc && (filter === 'all' || filter === 'basecamp') ? bc.unreads : []
-  const trUnreads = tr && (filter === 'all' || filter === 'trello') ? tr.unreads : []
-  const codeFresh = groupEvents(events.filter((e) => e.seq > mark && CODE_SOURCES.has(e.source))).length
+  const lines = todo.filter((t) => inFilter(t.source))
+  const unreads = filter === 'all' || filter === 'basecamp' ? bcAll : []
+  const trUnreads = filter === 'all' || filter === 'trello' ? trAll : []
+  const toDo = lines.length + unreads.length + trUnreads.length
+  const codeTodo = todo.filter((t) => CODE_SOURCES.has(t.source)).length
   const blocked = notif === 'unsupported' || notif === 'insecure' || notif === 'denied'
   const go = (fn: () => void) => () => {
     setOpen(false)
@@ -139,16 +171,12 @@ export default function EventBell({
       <button
         className={`icon-btn bell-btn${open ? ' is-open' : ''}`}
         onClick={toggle}
-        title={
-          [unseen ? `Activité : ${unseen} nouveauté(s) depuis ta dernière visite` : '', bcUnread ? `${bcUnread} notif(s) Basecamp non lue(s)` : '', trUnread ? `${trUnread} notif(s) Trello non lue(s)` : '']
-            .filter(Boolean)
-            .join(' · ') || 'Notifications'
-        }
+        title={[count ? `${count} à faire` : '', messages.length ? `${messages.length} message(s)` : ''].filter(Boolean).join(' · ') || 'Notifications'}
         aria-label="Notifications"
         aria-expanded={open}
       >
         🔔
-        {total ? <span className="bell-badge">{total > 99 ? '99+' : total}</span> : null}
+        {count ? <span className="bell-badge">{count > 99 ? '99+' : count}</span> : null}
       </button>
 
       {open ? (
@@ -160,9 +188,9 @@ export default function EventBell({
                 {(
                   [
                     ['all', 'Tout'],
-                    ['code', `GitHub & Local${codeFresh ? ` · ${codeFresh}` : ''}`],
-                    ...(bc ? [['basecamp', `🏕 Basecamp${bcUnread ? ` · ${bcUnread}` : ''}`] as const] : []),
-                    ...(tr ? [['trello', `📋 Trello${trUnread ? ` · ${trUnread}` : ''}`] as const] : []),
+                    ['code', `GitHub & Local${codeTodo ? ` · ${codeTodo}` : ''}`],
+                    ...(bc ? [['basecamp', `🏕 Basecamp${bcAll.length ? ` · ${bcAll.length}` : ''}`] as const] : []),
+                    ...(tr ? [['trello', `📋 Trello${trAll.length ? ` · ${trAll.length}` : ''}`] as const] : []),
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -177,7 +205,7 @@ export default function EventBell({
                 ))}
               </span>
             ) : (
-              <span className="bell-head-count">{events.length}</span>
+              null
             )}
             <span className="set-spacer" />
             {events.length > 0 ? (
@@ -222,6 +250,18 @@ export default function EventBell({
             ) : null}
             {bc?.error && (filter === 'all' || filter === 'basecamp') ? <p className="gh-empty">⚠ {bc.error}</p> : null}
             {tr?.error && (filter === 'all' || filter === 'trello') ? <p className="gh-empty">⚠ {tr.error}</p> : null}
+            {error ? <p className="gh-empty">✗ journal illisible : {error}</p> : null}
+            <div className="bell-section">
+              À faire{toDo ? ` · ${toDo}` : ''}
+            </div>
+            {!toDo ? <p className="bell-none">Rien à faire.</p> : null}
+            {lines.map((t) => {
+              const e = { ...t, seq: 0, ts: 0, tag: t.id, sticky: false }
+              const here = inApp(e)
+              return (
+                <TodoRow key={t.id} line={t} quiet={levelOf(prefs, t.kind) === 'quiet'} showAccount={multiAccount} onHere={here && go(here)} onOut={close} />
+              )
+            })}
             {unreads.map((n) => (
               <a
                 key={n.id}
@@ -273,21 +313,44 @@ export default function EventBell({
                 </div>
               </a>
             ))}
-            {(unreads.length || trUnreads.length) && shown.length ? <div className="bell-section">Déjà vues</div> : null}
-            {error ? <p className="gh-empty">✗ journal illisible : {error}</p> : null}
-            {!unreads.length && !trUnreads.length && !shown.length && !error ? (
-              <p className="gh-empty">
+            {messages.length && filter === 'all' ? (
+              <>
+                <div className="bell-section">
+                  Messages · {messages.length}
+                  <span className="set-spacer" />
+                  <button className="bell-link" onClick={onClearMessages} title="Retirer ces messages d'ici (rien ne change dans les sites)">
+                    effacer
+                  </button>
+                </div>
+                {messages.map((m) => (
+                  <button key={m.key} className="ev-row is-info" onClick={go(() => onOpenMessage(m))} title={`Ouvrir ${m.tab.label}`}>
+                    <time className="ev-time">{hhmm(m.ts)}</time>
+                    <div className="ev-main">
+                      <div className="ev-title">
+                        <span className="ev-account">{m.tab.label}</span>
+                        {m.title}
+                      </div>
+                      {m.body ? <div className="ev-body">{m.body}</div> : null}
+                    </div>
+                  </button>
+                ))}
+              </>
+            ) : null}
+            <div className="bell-section">Activité</div>
+            {!shown.length && !error ? (
+              <p className="bell-none">
                 {filter === 'basecamp'
-                  ? 'Rien pour l’instant : les notifications Basecamp arriveront ici, et y resteront une fois lues.'
+                  ? 'Les notifications Basecamp lues et les nouvelles tâches arriveront ici.'
                   : filter === 'trello'
-                    ? 'Rien pour l’instant : les notifications Trello arriveront ici, et y resteront une fois lues.'
-                    : 'Rien pour l’instant : CI qui casse ou repasse au vert, PR mergée, Renovate publiée, branche locale devenue inutile arriveront ici.'}
+                    ? 'Les notifications Trello lues et les nouvelles cartes arriveront ici.'
+                    : 'CI qui repasse au vert, PR mergée, commentaire, version disponible arriveront ici.'}
               </p>
             ) : null}
             {shown.map((g) => (
               <EventRow
                 key={g.head.seq}
                 event={g.head}
+                title={titleOf(g)}
                 others={othersOf(g)}
                 count={g.items.length}
                 fresh={g.items.some((e) => e.seq > mark)}

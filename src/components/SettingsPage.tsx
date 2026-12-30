@@ -42,6 +42,7 @@ import SetConnect from './SetConnect'
 import SetLocal from './SetLocal'
 import SetRenovate from './SetRenovate'
 import SetBellKinds from './SetBellKinds'
+import SetSiteMessages from './SetSiteMessages'
 import SetRepos, { type Use } from './SetRepos'
 import BarLayoutForm, { type Bars } from './BarLayoutForm'
 import SetDisplay from './SetDisplay'
@@ -1132,12 +1133,19 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
           <Block
             icon="🔕"
             title="Ce qui compte dans la cloche"
-            hint="Compter : dans le compteur et en notification. Discret : dans la liste seulement. Masqué : nulle part. Une version Renovate sur plusieurs repos ne fait déjà qu'une ligne."
+            hint="La cloche ne compte que « À faire ». Compter ou Notifier : en notification du bureau aussi. Discret : dans la liste seulement. Masqué : nulle part."
           >
             <SetBellKinds
               prefs={draft.ui?.bellKinds ?? {}}
               onChange={(bellKinds) => setDraft({ ...draft, ui: { ...(draft.ui ?? {}), bellKinds } })}
             />
+          </Block>
+          <Block
+            icon="📨"
+            title="Messages des sites"
+            hint="Les notifications de tes sites, recopiées dans la cloche. Gardées en mémoire seulement : jamais écrites sur le disque ni envoyées ailleurs. Appliqué à « Enregistrer »."
+          >
+            <SetSiteMessages tabs={draft.tabs ?? []} onChange={(tabs) => setDraft({ ...draft, tabs })} />
           </Block>
           <Block
             icon="💬"
@@ -1185,7 +1193,7 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
               {(
                 [
                   ['badgeTabs', 'Non-lus des sites', 'messages de Gmail, Chat, WhatsApp… (sauf les sites aux notifications coupées)'],
-                  ['badgeBell', 'Notifications de la cloche', 'CI, PRs mergées, branches à nettoyer, Renovate…'],
+                  ['badgeBell', 'Notifications de la cloche', 'ce qui est « À faire » : CI en échec, revue demandée, branches à nettoyer…'],
                 ] as const
               ).map(([key, label, hint]) => (
                 <label className="set-toggle" key={key}>

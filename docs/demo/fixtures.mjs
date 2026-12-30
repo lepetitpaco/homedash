@@ -148,7 +148,13 @@ const list = [
 ]
 // Comme le serveur : la plus récente en haut
 list.sort((x, y) => y.ts - x.ts)
-export const events = { events: list, seq, total: list.length }
+// « À faire » : l'état courant, seule zone comptée.
+const todo = [
+  { id: 'gh-review:web#48', kind: 'gh-review', level: 'info', source: 'github', repo: 'web', title: '👀 Revue demandée — web #48', body: 'Panier : garder les articles après connexion', url: 'https://github.com/acme/web/pull/48' },
+  { id: 'pr-fail:api#31', kind: 'pr-fail', level: 'bad', source: 'github', repo: 'api', title: '✗ CI en échec — api #31', body: 'Paiement : reprise après une coupure', url: 'https://github.com/acme/api/pull/31' },
+  { id: 'local-cleanup', kind: 'local-cleanup', level: 'warn', source: 'local', repo: '', title: '🧹 12 branches à nettoyer', body: 'web, api, outils', url: '' },
+]
+export const events = { events: list, seq, total: list.length, todo }
 
 const tc = (n, title, list, o = {}) => ({
   id: `c${n}`, short_link: `sl${n}`, title, url: `https://trello.com/c/sl${n}`, board_id: 'b1', board: 'Site perso',
