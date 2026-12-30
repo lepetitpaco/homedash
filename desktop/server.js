@@ -7,14 +7,16 @@
  * Même origine qu'avant : réglages de la page (localStorage), connexions des
  * sites et contexte sûr (notifications, presse-papiers) sont conservés.
  *
- * Les sessions des sites (webviews) ne reçoivent **rien** de cette adresse : ni un
- * site ni une extension n'atteint l'API ou le disque. Les fichiers de Mes sites
- * s'ouvrent dans une session à part, sans extension, qui n'a que `GET /api/file`.
+ * Les sessions des sites (webviews) ne sont **pas** interceptées : main.js y annule
+ * toute requête vers homedash (`webRequest`), et leur réseau reste celui de Chromium
+ * (redirections vues, CORS appliqué). Les fichiers de Mes sites s'ouvrent dans une
+ * session à part, sans extension, qui ne fait qu'afficher `GET /api/file`.
  */
 const { app, net, utilityProcess } = require('electron')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
+const { isFileView } = require('./extension-rules')
 const { Readable } = require('node:stream')
 
 /** L'adresse interne de homedash : jamais ouverte sur le réseau. */
@@ -145,15 +147,18 @@ const isOurs = (url) => {
 }
 
 /**
- * Intercepte http://localhost:7777 dans une session. `allow` : absent, tout (la
- * page homedash) ; `'files'`, seulement `GET /api/file` ; `'nothing'`, tout est
- * refusé (sessions des sites). Les autres adresses http passent normalement.
+ * Intercepte http://localhost:7777 dans une session : la page homedash (tout ; les
+ * autres adresses http passent normalement), ou avec `filesOnly` la session des
+ * fichiers, qui n'affiche que `GET /api/file` et ne relaie aucune autre adresse
+ * http (`net.fetch` suivrait les redirections à l'abri de `webRequest`).
+ * Jamais une session de sites.
  */
-function serve(session, allow) {
+function serve(session, filesOnly = false) {
   session.protocol.handle('http', async (req) => {
-    if (!isOurs(req.url)) return net.fetch(req, { bypassCustomProtocolHandlers: true })
-    const u = new URL(req.url)
-    if (allow && !(allow === 'files' && req.method === 'GET' && u.pathname === '/api/file')) return new Response('', { status: 404 })
+    if (filesOnly) {
+      const view = { url: req.url, method: req.method, accept: req.headers.get('accept') ?? '' }
+      if (!isFileView(view, ORIGIN)) return new Response('', { status: 404 })
+    } else if (!isOurs(req.url)) return net.fetch(req, { bypassCustomProtocolHandlers: true })
     const headers = {}
     req.headers.forEach((v, k) => (headers[k] = v))
     const body = req.method === 'GET' || req.method === 'HEAD' ? null : Buffer.from(await req.arrayBuffer())

@@ -51,8 +51,8 @@ appli de bureau, aucune par défaut).
   ce qu'eux peuvent utiliser (presse-papiers, micro, caméra, notifications) et contacte ce qu'elle veut sur internet.
   Avec la permission `nativeMessaging`, elle peut parler à un programme installé sur ta machine qui l'accepte.
   N'ajoute que des extensions que tu connais.
-- Elle ne touche ni la page homedash, ni son API et ses jetons, ni tes fichiers : depuis les sessions de sites, rien
-  de homedash ne répond (les fichiers de Mes sites s'ouvrent dans une session à part, sans extension).
+- Elle ne touche ni la page homedash, ni son API et ses jetons, ni tes fichiers : depuis les sessions de sites, toute
+  requête vers homedash est annulée (les fichiers de Mes sites s'ouvrent dans une session à part, sans extension).
 - La fenêtre du Chrome Web Store est une page de Google, avec sa propre connexion, séparée de tes sites ; aucune
   extension n'y tourne. Le téléchargement et la recherche de mises à jour (au démarrage puis toutes les 5 h) passent
   par les serveurs de Google, en https seulement, qui reçoivent l'identifiant et la version de tes extensions. Sans
