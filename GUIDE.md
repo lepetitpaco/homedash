@@ -65,12 +65,24 @@ même sans aucun site : son **＋** ajoute le premier.
 - **Containers Docker** (développeurs) : *Réglages → Mes sites → Docker*, proposé quand Docker tourne sur la machine, ajoute un dossier 🐳 dans la barre, avec une ligne par projet Compose
   ou container, reconnaissable à ses deux lettres et sa couleur. Un clic ouvre son premier port, un clic droit ses autres ports.
   Le dossier se glisse où tu veux. Ceux qui sont éteints restent visibles en plus fade, sans clic. Tu choisis lesquels ; homedash lit la liste et ne change rien.
-- **Extensions de navigateur** (appli de bureau) : *Réglages → Mes sites → Extensions* → *Ajouter un dossier*, celui
-  d'une extension non empaquetée (avec `manifest.json`). Elle tourne dans tous tes sites, tous comptes compris, sur
-  cette machine seulement ; *↻ Recharger les sites ouverts* pour l'appliquer tout de suite. Ce qu'elle fait dans la
-  page marche, et **⚙ Réglages** ouvre sa fenêtre (popup) ou sa page d'options : ses réglages valent pour tes sites
-  sans compte à part (chaque compte garde les siens). Son icône, son clic droit et `storage.sync` non (elle doit se
-  rabattre sur `storage.local`). N'ajoute que des extensions que tu connais : elles voient tout ce que tes sites affichent.
+- **Extensions de navigateur** (appli de bureau) : *Réglages → Mes sites → Extensions*. *＋ Ouvrir le Chrome Web Store*
+  puis *Add to homedash* sur la page d'une extension, ou colle son lien et *Installer*. Rien n'est ajouté par défaut, et
+  homedash demande confirmation : une extension peut lire et modifier tout ce qu'affichent tes sites, tous comptes
+  compris. N'ajoute que celles que tu connais.
+  - Elle tourne dans tous tes sites, sur cette machine seulement ; *↻ Recharger les sites ouverts* l'applique tout de suite.
+    Elle reste après redémarrage, se met à jour seule (ou *Chercher des mises à jour*) ; *Retirer* l'enlève.
+  - Quand un site est affiché, son **icône** est en haut (un clic ouvre sa fenêtre), et ses entrées sont dans le **clic
+    droit** du site. **⚙ Réglages** ouvre sa fenêtre ou sa page d'options : ces réglages valent pour tes sites sans compte
+    à part (chaque compte garde les siens).
+  - **Ce qui ne marche pas, ou pas comme dans Chrome** :
+    - les bloqueurs et autres extensions qui filtrent le trafic avec `chrome.webRequest` ne voient rien passer
+      (`declarativeNetRequest` n'a pas été essayé) ;
+    - `storage.sync` échoue dans un script injecté dans la page, et rien ne se synchronise avec ton compte Chrome ;
+    - une extension ne crée pas d'onglet : un lien qu'elle ouvre après ton clic part dans ton navigateur, et ses pages
+      à elle s'ouvrent dans une fenêtre ;
+    - sa fenêtre n'est pas accrochée sous l'icône ; pas d'icônes en vue scindée (les scripts, eux, y tournent) ;
+    - la traduction d'une page entière, intégrée à Chrome, n'existe pas ; le panneau latéral non plus ;
+    - les thèmes ne sont pas pris en charge. Gestionnaires de mots de passe liés à une appli installée : pas essayés.
 - **Tout le reste** : clic droit sur l'icône du site (copier le lien, dossier, compte, notifications, son, veille,
   modifier, supprimer).
 - **Partager un onglet** : le bouton partager en haut (ou clic droit → *Copier le lien*) copie l'adresse
@@ -451,7 +463,7 @@ garde tes modifications en brouillon, retrouvées au retour.
 | 💻 Local | Les dossiers où chercher tes clones |
 | 🏕 Basecamp | La connexion, les repos où créer les issues, les stats en arrière-plan |
 | 📋 Trello | La clé d'API et le jeton, les repos où créer les issues |
-| 🗂 Mes sites | Tes sites (une ligne chacun, ▾ pour tous ses réglages), dossiers, comptes ; repliés : où s'ouvrent les liens, onglets temporaires gardés, veille, Docker, extensions (appli) ; dans ▾ de chaque site : pause quand je n'y suis pas (appli) |
+| 🗂 Mes sites | Tes sites (une ligne chacun, ▾ pour tous ses réglages), dossiers, comptes ; repliés : où s'ouvrent les liens, onglets temporaires gardés, veille, Docker, extensions du Chrome Web Store (appli) ; dans ▾ de chaque site : pause quand je n'y suis pas (appli) |
 | 🧭 Barres et onglets | Barre de gauche ou onglets en haut, disposition, style et taille des onglets, masquage automatique, place de Raccourcis/GitHub/Local (⚡) |
 | 🎛 Affichage | Ce qui s'affiche (horloge, tuiles…), largeur de la page ; repliés : densité de Raccourcis, colonnes GitHub / Local, tuiles, test des voyants |
 | ◫ Vue scindée | Ce qui pré-remplit une nouvelle vue (Flux / Messagerie, défilement synchronisé, actions par site) ; les lettres affichées du clavier (automatique, AZERTY, QWERTY) |

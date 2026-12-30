@@ -55,10 +55,11 @@ desktop/                  l'appli (Electron)
   main.js                 vue scindée (IPC `homedash:split-*` : config, touches, survol, molette, actions) ; fenêtre, webviews de Mes sites (guest-preload.js : souris, clavier, rien
                           d'exposé), badge du Dock / barre des tâches, icône près de l'horloge (Windows),
                           menus, connexion Basecamp interceptée, cookies de l'export complet,
-                          reprise des données Docker au premier lancement, extensions des sites
-                          (loadExtensions, dossiers dans desktop.json, IPC homedash:extensions, ⚙ réglages dans
-                          leur fenêtre : openExtSettings), relais de
+                          reprise des données Docker au premier lancement, relais de
                           ⌘⇧F depuis un site vers le mode focus (watchFocusKey)
+  extensions.js           extensions du Chrome Web Store dans les sessions des sites, jamais celle de la page :
+                          chargement, installation, mise à jour, icônes, clic droit, fenêtres, IPC homedash:extensions.
+                          Avec extension-worker-preload.js et extension-site-worker-preload.js
   site-adapters.js        vue scindée (annonce `split-pass` avant une touche, pause des vidéos, molette synchronisée) : touche native ou clic par site (X, TikTok, Instagram) ; le seul fichier à
                           reprendre quand un de ces sites change ses pages
   session-keep.js         avant de quitter : cookies de session datés (90 jours) et stockage des sites écrit sur disque
@@ -138,7 +139,8 @@ elle-même et envoyer du JSON.
 ## Choix structurants
 
 - **Zéro dépendance au runtime.** Node seul pour le serveur, React seul pour la page, Electron seul pour
-  l'appli : rien à mettre à jour, peu de surface d'attaque.
+  l'appli : rien à mettre à jour, peu de surface d'attaque. Une exception, dans la coquille seulement :
+  `electron-chrome-extensions` et `electron-chrome-web-store`, pour les extensions des sites.
 - **Une appli, pas un container (2.0).** Une page web ne peut afficher un autre site que dans une
   iframe, que Gmail, Chat… refusent, ni lire ce qu'il affiche : Electron fournit des webviews, qui
   échappent aux deux. Electron embarquant déjà Node, le serveur y vit aussi, écrit en TypeScript : un

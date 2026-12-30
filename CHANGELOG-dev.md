@@ -3,6 +3,12 @@
 Où en est le dev : ce qui est fait sur les branches et pas encore publié. Ce fichier n'est pas livré dans
 l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque livraison ».
 
+## paco/feature/extensions-store
+
+- Appli de bureau : extensions installées depuis le Chrome Web Store (fenêtre du Store ou lien collé), avec leur icône
+  en haut, leurs entrées au clic droit, mises à jour et retrait depuis Réglages (#203).
+- Retiré : l'ajout d'une extension depuis un dossier. Les dossiers ajoutés avant ne sont plus chargés (#203).
+
 ## paco/feature/cloche-a-faire (#204)
 
 - Cloche en trois zones : « À faire » (seule comptée, les lignes partent quand c'est réglé), « Messages »
@@ -16,8 +22,6 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
 - Ouvrir la cloche ne remet plus le compteur à zéro ; « Discret » et « Masqué » valent aussi pour les non lues Basecamp / Trello.
 
 ## Sauvegardes, transfert et connexions (#201)
-
-Branche `paco/feature/sauvegardes-connexions`, pas fusionnée.
 
 - *Changer de machine* est un bloc visible en bas de Réglages → Sauvegardes ; un seul bouton d'import pour
   `.json` et `.homedash`, avec un aperçu en listes (repris, remplacé, à reconnecter), Trello compris.

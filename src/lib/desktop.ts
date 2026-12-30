@@ -38,8 +38,10 @@ export type Desktop = {
   onSiteNotification?: (cb: (n: import('./siteMessages').SiteNotification) => void) => () => void
   /** Ctrl+Tab (`site-switch` dans features) ; un nombre = ouvrir la tuile de ce rang ; renvoie de quoi se désabonner. */
   onSiteSwitch?: (cb: (step: 'next' | 'prev' | 'open' | 'cancel' | number) => void) => () => void
-  /** Extensions de navigateur dans les sites (`extensions` dans features, #132). */
-  extensions?: (req: { action: 'list' | 'add' | 'remove' | 'reload' | 'settings'; path?: string }) => Promise<{ list: ExtensionInfo[]; error?: string } | null>
+  /** Extensions de navigateur dans les sites, depuis le Chrome Web Store (`extension-store` dans features, #203). */
+  extensions?: (req: ExtensionRequest) => Promise<{ list: ExtensionInfo[]; error?: string; note?: string; actions?: ExtensionAction[] } | null>
+  /** Une icône d'extension, son compteur ou la liste a changé (`extension-store`) ; renvoie de quoi se désabonner. */
+  onExtensionsChange?: (cb: () => void) => () => void
   /** ⌘⇧F tapé dans un site (`focus-key` dans features, #144) ; renvoie de quoi se désabonner. */
   onFocusToggle?: (cb: () => void) => () => void
   /** Vue scindée (`split-view` dans features, #160) : ouverte ou non, touches retenues dans les sites, survol, molette. */
@@ -54,11 +56,29 @@ export type Desktop = {
   onReloadTab?: (cb: () => void) => () => void
 }
 
-/**
- * Une extension de Réglages → Mes sites → Extensions : son dossier, l'état de son chargement, et `settings` quand elle
- * a une popup ou une page d'options, que ⚙ ouvre (`extension-settings` dans features).
- */
-export type ExtensionInfo = { path: string; name: string; version: string; error: string; loaded: boolean; settings?: boolean }
+/** Une extension de Réglages → Mes sites → Extensions, et l'état de son chargement ; `settings` quand elle a une popup ou une page d'options. */
+export type ExtensionInfo = {
+  id: string
+  name: string
+  version: string
+  error: string
+  loaded: boolean
+  settings: boolean
+  /** Image en `data:`, vide si elle n'en a pas. */
+  icon: string
+}
+export type ExtensionRequest =
+  | { action: 'list' | 'reload' | 'store' | 'update' }
+  | { action: 'remove' | 'settings'; id: string }
+  | { action: 'install'; link: string }
+  /** `guest` : la webview du site affiché. */
+  | { action: 'toolbar'; guest: number }
+  | { action: 'activate'; guest: number; id: string }
+  | { action: 'menu'; key: string }
+/** L'icône d'une extension dans la barre du haut, pour le site affiché. */
+export type ExtensionAction = { id: string; name: string; title: string; icon: string; badge: string; color: string }
+/** Une entrée qu'une extension ajoute au clic droit d'un site. */
+export type ExtensionMenuItem = { key: string; label: string; depth: number; enabled: boolean }
 
 export type SplitOp = 'next' | 'prev' | 'pageNext' | 'pagePrev' | 'like' | 'save' | 'share' | 'comment' | 'focus' | 'focusSoft' | 'pause' | 'resume'
 export type SplitConfig =
@@ -100,6 +120,8 @@ export type GuestMenu = {
   editable: boolean
   canBack: boolean
   canForward: boolean
+  /** Entrées des extensions (appli `extension-store`). */
+  extensions?: ExtensionMenuItem[]
 }
 
 /** Événement de la page : ouvrir `url` dans l'onglet perso `key` (`x:…`). */

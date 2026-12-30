@@ -16,7 +16,7 @@ Dans le profil de l'appli : `~/Library/Application Support/homedash` (Mac), `%AP
 | Connexions de tes sites (cookies de Gmail, Chat…) | le profil de l'appli, comme dans un navigateur ; y compris les cookies « de session » (voir ci-dessous) |
 | Sauvegardes automatiques | `data/backups/` |
 | Dernières pages vues dans les vues Flux (une adresse par panneau, sans `#…` ni paramètre de jeton ou de code), pour reprendre où tu en étais ; *Repartir du début* les efface | `data/` et ses sauvegardes, jamais envoyées ailleurs |
-| Dossiers des extensions ajoutées (appli de bureau) | `desktop.json` du profil : les chemins de cette machine, jamais dans `data/` ni dans une sauvegarde |
+| Extensions ajoutées (appli de bureau) et ce qu'elles enregistrent | le profil de l'appli (`Extensions/`), jamais dans `data/` ni dans une sauvegarde |
 
 **Cookies « de session »** : un site les pose pour qu'ils disparaissent à la fermeture. L'appli de bureau les écrit
 sur le disque avec une date à 90 jours (le délai repart quand le site repose son cookie), pour ne pas te
@@ -42,9 +42,15 @@ Uniquement vers les services que tu branches, avec tes propres accès :
 | Tes sites et tes liens | Comme un navigateur : quand tu les ouvres, ou pour le voyant d'un lien *surveillé* |
 
 Rien d'autre : rien n'est envoyé à l'auteur de homedash, ni à personne en dehors de ce tableau. Seule
-exception, celle que tu ajoutes toi-même : une **extension de navigateur** (*Réglages → Mes sites → Extensions*,
-aucune par défaut) voit tout ce que tes sites affichent et peut contacter ce qu'elle veut, comme dans Chrome.
-N'ajoute que des extensions que tu connais.
+exception, ce que tu ajoutes toi-même : une **extension de navigateur** (*Réglages → Mes sites → Extensions*,
+appli de bureau, aucune par défaut).
+
+- Elle voit et modifie tout ce que tes sites affichent, peut **lire leurs cookies, donc leurs connexions** (même sans
+  l'avoir demandé à l'installation), et contacter ce qu'elle veut. N'ajoute que des extensions que tu connais.
+- Elle ne touche jamais la page homedash ni ses jetons.
+- La fenêtre du Chrome Web Store est une page de Google, avec sa propre connexion, séparée de tes sites. Le
+  téléchargement et la recherche de mises à jour (au démarrage puis toutes les 5 h) passent par les serveurs de
+  Google, qui reçoivent l'identifiant et la version de tes extensions. Sans extension, rien n'est demandé.
 
 ## Ta machine
 
