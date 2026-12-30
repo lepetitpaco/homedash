@@ -65,7 +65,7 @@ describe('regroupement Renovate', () => {
     expect(groupEvents(list)).toHaveLength(2)
   })
   it('garde l’ordre (plus récent d’abord) entre les lignes', () => {
-    const a = ev('pr-fail', 'x', '✗ CI fail — x #1')
+    const a = ev('pr-fail', 'x', '✗ CI en échec — x #1')
     const list = [renNew('a'), a, renNew('b')]
     expect(groupEvents(list).map((g) => g.head)).toEqual([list[0], a])
   })

@@ -13,6 +13,7 @@
 
 import * as events from './events.ts'
 import { Inbox } from './ghinbox.ts'
+import type { TodoLine } from './todoline.ts'
 import * as perflog from './perflog.ts'
 
 const MAX_WORKERS = 10
@@ -329,8 +330,18 @@ export class GitHubAccount {
   private branchFacts = new Map<string, any>()
   /** Revues demandées, commentaires et mentions (#204). */
   private inbox = new Inbox()
-  /** Mes PRs au dernier passage où l'utilisateur affiché était moi : « À faire » ne suit pas un collègue. */
-  private myPrs: any[] = []
+  /** Mes PRs ouvertes, quel que soit l'utilisateur affiché : « À faire » ne suit pas un collègue. */
+  private myOpen: any[] = []
+  /** À qui sont les PRs de `data` (l'utilisateur affiché au dernier passage). */
+  private dataUser: string | null = null
+  /** Adresses en échec, avec leur code (0 = injoignable). */
+  private failed = new Map<string, number>()
+  /** Listes `section:repo` lues au moins une fois avec ce jeton : les seules dont on garde le dernier état. */
+  private readOk = new Set<string>()
+  /** Listes `section:repo` illisibles au dernier essai, avec le code. */
+  private unread = new Map<string, number>()
+  /** Repos enfin lus après un premier échec : leur contenu n'est pas une nouveauté. */
+  private quiet = new Set<string>()
   private remoteState = new Map<string, { default: string; branches: Record<string, string>; ts: number }>()
   private remoteVer = 0
   /** Dépôts qui ont répondu 404 pendant cette passe, et passes de suite où c'est confirmé. */
@@ -356,6 +367,7 @@ export class GitHubAccount {
     this.CFG.users = Array.isArray(this.CFG.users) ? [...this.CFG.users] : Object.keys(this.CFG.users)
     // Chaque repo s'écrit `propriétaire/repo` ; partout ailleurs il est désigné par son seul nom.
     this.owners.clear()
+    this.unread.clear()
     for (const key of ['repos', 'branch_repos', 'base_site_repos']) {
       const names: string[] = []
       for (const entry of this.CFG[key] || []) {
@@ -399,7 +411,10 @@ export class GitHubAccount {
       this.authCache.clear()
       this.seeded.sections.clear()
       this.inbox.reset()
-      this.myPrs = []
+      this.myOpen = []
+      this.failed.clear()
+      this.readOk.clear()
+      this.unread.clear()
       this.suspects.clear()
       this.strikes.clear()
       this.invalidate()
@@ -599,16 +614,19 @@ export class GitHubAccount {
       const res = await fetcher(url, { headers, signal: AbortSignal.timeout(12000) })
       if (res.status === 304 && cached) {
         this.STATS.hits += 1 // inchangé → hors quota
+        this.failed.delete(url)
         return cached[1]
       }
       if (!res.ok) {
         this.STATS.errors += 1
+        this.failed.set(url, res.status)
         if (res.status === 404) this.noteMissing(p)
         console.error(`    ✗ ${p}: HTTP ${res.status}`)
         // GitHub indisponible un instant (5xx) : la dernière réponse connue plutôt qu'un vide.
         return cached && res.status >= 500 ? cached[1] : null
       }
       const payload = await res.json()
+      this.failed.delete(url)
       const etag = res.headers.get('ETag')
       if (cache && etag) {
         this.etags.delete(key)
@@ -619,18 +637,49 @@ export class GitHubAccount {
       return payload
     } catch (e) {
       this.STATS.errors += 1
+      this.failed.set(url, 0)
       console.error(`    ✗ ${p}: ${(e as Error).message || e}`)
       return cached ? cached[1] : null
     }
   }
 
-  private async checkRuns(sha: string, repo: string, tok: string): Promise<any[]> {
+  /** CI d'un commit ; illisible, on garde `before` (un refus n'est pas un retour au vert). */
+  private async ciOf(sha: string, repo: string, tok: string, before?: Record<string, any>) {
     const data = await this.gh(`/repos/${this.owner(repo)}/${repo}/commits/${sha}/check-runs`, tok, { per_page: 100 })
-    return data?.check_runs || []
+    if (!data && before) return before
+    return ciSummary(data?.check_runs || [])
   }
 
-  private async ciOf(sha: string, repo: string, tok: string) {
-    return ciSummary(await this.checkRuns(sha, repo, tok))
+  /**
+   * Une liste dont dépendent « À faire » et le journal. `null` = illisible (jeton expiré, limite, panne) : l'appelant
+   * garde le dernier état connu, jamais une liste vide qui effacerait tout puis le réannoncerait.
+   */
+  private async list(section: string, repo: string, path: string, tok: string, params: Record<string, unknown>): Promise<any[] | null> {
+    const full = `/repos/${this.owner(repo)}/${repo}${path}`
+    const data = await this.gh(full, tok, params)
+    const key = `${section}:${repo}`
+    if (Array.isArray(data)) {
+      if (!this.readOk.has(key) && this.unread.has(key)) this.quiet.add(repo)
+      this.readOk.add(key)
+      this.unread.delete(key)
+      return data
+    }
+    this.unread.set(key, this.failed.get(API + full + query(params)) ?? 0)
+    return null
+  }
+
+  /** Les lignes d'avant de ce repo, si ce jeton l'avait déjà lu. */
+  private kept<T extends { repo: string }>(section: string, repo: string, before: T[]): T[] {
+    return this.readOk.has(`${section}:${repo}`) ? before.filter((x) => x.repo === repo) : []
+  }
+
+  /** Pourquoi « À faire » n'est pas à jour, ou `null`. */
+  todoError(): string | null {
+    const codes = [...this.unread].filter(([k]) => /^(prs|renovate)/.test(k)).map(([, v]) => v)
+    if (codes.includes(401)) return 'jeton expiré ou révoqué, à remplacer dans Réglages → GitHub'
+    if (codes.some((c) => c === 403 || c === 429)) return 'accès refusé ou limite d’appels atteinte'
+    if (codes.some((c) => c === 0 || c >= 500)) return 'GitHub injoignable pour l’instant'
+    return null
   }
 
   // ── Attribution des branches ─────────────────────────────────────────────────
@@ -706,16 +755,18 @@ export class GitHubAccount {
 
   private async repoBranchFacts(repo: string, tok: string): Promise<any[]> {
     const meta = (await this.gh(`/repos/${this.owner(repo)}/${repo}`, tok)) || {}
-    const base: string = meta.default_branch || 'master'
+    const before = this.remoteState.get(repo)
+    const base: string = meta.default_branch || before?.default || 'master'
     const branches: any[] = []
     const every: Record<string, string> = {}
     for (let page = 1; ; page++) {
-      const data: any[] = (await this.gh(`/repos/${this.owner(repo)}/${repo}/branches`, tok, { per_page: 100, page })) || []
+      const data: any[] | null = await this.list('branches', repo, '/branches', tok, { per_page: 100, page })
+      // illisible : on garde ce qu'on savait, sans croire les branches supprimées
+      if (!data) return this.readOk.has(`branches:${repo}`) ? [...this.branchFacts.values()].filter((f) => f.repo === repo) : []
       branches.push(...data.filter((b) => b.name !== base))
       for (const b of data) every[b.name] = b.commit.sha
       if (data.length < 100) break
     }
-    const before = this.remoteState.get(repo)
     // La version ne bouge que si le distant a changé : l'onglet Local relance un scan à chaque version.
     if (!before || before.default !== base || JSON.stringify(sortedObj(before.branches)) !== JSON.stringify(sortedObj(every))) this.remoteVer += 1
     this.remoteState.set(repo, { default: base, branches: every, ts: Date.now() / 1000 })
@@ -780,22 +831,32 @@ export class GitHubAccount {
   }
 
   private async fetchPrs(tok: string, user: string): Promise<any[]> {
-    const tasks = (
-      await pmap(this.CFG.repos || [], MAX_WORKERS, async (repo: string) => {
-        const pulls: any[] = (await this.gh(`/repos/${this.owner(repo)}/${repo}/pulls`, tok, { state: 'open', per_page: 20 })) || []
-        this.inbox.note(repo, pulls, this.CFG.me)
-        return pulls.filter((pr) => pr.user?.login === user).map((pr) => [repo, pr] as [string, any])
-      })
-    ).flat()
-    return pmap(tasks, MAX_WORKERS, async ([repo, pr]) => ({
-      repo,
-      number: pr.number,
-      title: emojify(pr.title),
-      branch: pr.head.ref,
-      url: pr.html_url,
-      created_at: fmtDt(pr.created_at),
-      ci: await this.ciOf(pr.head.sha, repo, tok),
-    }))
+    const me: string = this.CFG.me
+    const sameUser = this.dataUser === user
+    const per = await pmap((this.CFG.repos || []) as string[], MAX_WORKERS, async (repo: string) => {
+      // La liste entière (100 par page) : mes PRs et les revues attendues en sortent, quel que soit l'utilisateur affiché.
+      const pulls = await this.list('prs', repo, '/pulls', tok, { state: 'open', per_page: 100 })
+      if (!pulls) return { shown: sameUser ? this.kept('prs', repo, this.data.prs) : [], mine: this.kept('prs', repo, this.myOpen) }
+      this.inbox.note(repo, pulls, me)
+      const wanted = pulls.filter((pr) => pr.user?.login === user || pr.user?.login === me)
+      const made = await pmap(wanted, MAX_WORKERS, async (pr) => ({
+        author: pr.user?.login,
+        line: {
+          repo,
+          number: pr.number,
+          title: emojify(pr.title),
+          branch: pr.head.ref,
+          url: pr.html_url,
+          sha: pr.head.sha,
+          created_at: fmtDt(pr.created_at),
+          ci: await this.ciOf(pr.head.sha, repo, tok, [...this.myOpen, ...this.data.prs].find((x) => x.repo === repo && x.number === pr.number)?.ci),
+        },
+      }))
+      return { shown: made.filter((x) => x.author === user).map((x) => x.line), mine: made.filter((x) => x.author === me).map((x) => x.line) }
+    })
+    this.myOpen = per.flatMap((r) => r.mine)
+    this.dataUser = user
+    return per.flatMap((r) => r.shown)
   }
 
   /** Workflows en cours sur les repos suivis, toutes branches. Les jobs ne sont lus que pour eux. */
@@ -815,11 +876,12 @@ export class GitHubAccount {
   private async fetchMerged(tok: string, user: string): Promise<any[]> {
     const count = this.CFG.merged_count ?? 10
     if (!count) return []
+    const kept: any[] = []
     const tasks = (
-      await pmap(this.CFG.repos || [], MAX_WORKERS, async (repo: string) => {
-        const pulls: any[] =
-          (await this.gh(`/repos/${this.owner(repo)}/${repo}/pulls`, tok, { state: 'closed', per_page: count, sort: 'updated', direction: 'desc' })) || []
-        return pulls.filter((pr) => pr.user?.login === user && pr.merged_at).map((pr) => [repo, pr] as [string, any])
+      await pmap((this.CFG.repos || []) as string[], MAX_WORKERS, async (repo: string) => {
+        const pulls = await this.list('merged', repo, '/pulls', tok, { state: 'closed', per_page: count, sort: 'updated', direction: 'desc' })
+        if (!pulls && this.dataUser === user) kept.push(...this.kept('merged', repo, this.data.merged))
+        return (pulls || []).filter((pr) => pr.user?.login === user && pr.merged_at).map((pr) => [repo, pr] as [string, any])
       })
     ).flat()
     const out = await pmap(tasks, MAX_WORKERS, async ([repo, pr]) => ({
@@ -833,6 +895,7 @@ export class GitHubAccount {
       url: pr.html_url,
       ci: await this.ciOf(pr.merge_commit_sha || pr.head.sha, repo, tok),
     }))
+    out.push(...kept)
     out.sort((a, b) => (b.merged_at_raw > a.merged_at_raw ? 1 : b.merged_at_raw < a.merged_at_raw ? -1 : 0))
     return out.slice(0, count)
   }
@@ -844,16 +907,22 @@ export class GitHubAccount {
   private async fetchLinkedIssues(tok: string): Promise<[any[], any[]]> {
     const sources = issueSources()
     if (!sources.basecamp && !sources.trello) return [[], []]
+    const stale: { bc: any[]; tr: any[] } = { bc: [], tr: [] }
     const tasks = (
       await pmap(this.CFG.repos || [], MAX_WORKERS, async (repo: string) => {
-        const items = await this.gh(`/repos/${this.owner(repo)}/${repo}/issues`, tok, {
+        const items = await this.list('issues', repo, '/issues', tok, {
           state: 'all',
           sort: 'updated',
           direction: 'desc',
           per_page: BC_ISSUES_SCAN,
         })
         const out: [string, any, string, string][] = []
-        for (const it of Array.isArray(items) ? items : []) {
+        if (!items && this.readOk.has(`issues:${repo}`)) {
+          const full = `${this.owner(repo)}/${repo}`
+          stale.bc.push(...this.data.issues.filter((i) => i.repo === full))
+          stale.tr.push(...this.data.tr_issues.filter((i) => i.repo === full))
+        }
+        for (const it of items || []) {
           if (it.pull_request) continue
           const bc = sources.basecamp ? BC_LINK.exec(it.body || '') : null
           const tr = sources.trello ? TR_LINK.exec(it.body || '') : null
@@ -864,6 +933,7 @@ export class GitHubAccount {
     ).flat()
     const found = await pmap(tasks, MAX_WORKERS, async ([repo, it, bcUrl, trUrl]) => {
       let comments: any[] = []
+      let unreadable = false
       const n = it.comments || 0
       if (n) {
         // le rapport arrive en dernier : la dernière page suffit
@@ -875,7 +945,10 @@ export class GitHubAccount {
           'application/vnd.github.full+json',
         )
         comments = Array.isArray(got) ? got : []
+        unreadable = !Array.isArray(got)
       }
+      const full = `${this.owner(repo)}/${repo}`
+      const known = (list: any[]) => list.find((i) => i.repo === full && i.number === it.number)?.report ?? null
       const base = {
         repo: `${this.owner(repo)}/${repo}`,
         number: it.number,
@@ -885,13 +958,13 @@ export class GitHubAccount {
         updated_at: it.updated_at || '',
       }
       return {
-        bc: bcUrl ? { ...base, bc_url: bcUrl, report: n ? bcReport(comments) : null } : null,
-        tr: trUrl ? { ...base, tr_url: trUrl, report: n ? trReport(comments) : null } : null,
+        bc: bcUrl ? { ...base, bc_url: bcUrl, report: unreadable ? known(this.data.issues) : n ? bcReport(comments) : null } : null,
+        tr: trUrl ? { ...base, tr_url: trUrl, report: unreadable ? known(this.data.tr_issues) : n ? trReport(comments) : null } : null,
       }
     })
     const recent = (a: any, b: any) => (b.updated_at > a.updated_at ? 1 : b.updated_at < a.updated_at ? -1 : 0)
-    const bc = found.map((f) => f.bc).filter(Boolean).sort(recent)
-    const tr = found.map((f) => f.tr).filter(Boolean).sort(recent)
+    const bc = [...found.map((f) => f.bc).filter(Boolean), ...stale.bc].sort(recent)
+    const tr = [...found.map((f) => f.tr).filter(Boolean), ...stale.tr].sort(recent)
     return [bc, tr]
   }
 
@@ -951,50 +1024,42 @@ export class GitHubAccount {
     const targets: [string, boolean][] = (this.CFG.base_site_repos as string[]).filter((r) => this.owner(r)).map((r) => [r, false])
     if (upstream && this.owner(upstream)) targets.push([upstream, true])
     const results = await pmap(targets, MAX_WORKERS, async ([repo, isUp]) => {
-      const opens: [string, any, boolean][] = []
-      const merged: any[] = []
-      for (const pr of (await this.gh(`/repos/${this.owner(repo)}/${repo}/pulls`, tok, { state: 'open', per_page: 20 })) || []) {
-        if (pr.user?.login !== author) continue
-        if (!isUp && !(pr.head?.ref || '').includes('base-site')) continue
-        opens.push([repo, pr, isUp])
-      }
-      for (const pr of (await this.gh(`/repos/${this.owner(repo)}/${repo}/pulls`, tok, { state: 'closed', per_page: 10, sort: 'updated', direction: 'desc' })) || []) {
-        if (pr.user?.login !== author) continue
-        if (!isUp && !(pr.head?.ref || '').includes('base-site')) continue
-        if (!(pr.merged_at && pr.merged_at >= since)) continue
-        merged.push({
-          repo,
-          number: pr.number,
-          title: emojify(pr.title),
-          merged_at: fmtDt(pr.merged_at),
-          merged_at_raw: pr.merged_at,
-          url: pr.html_url,
-          merge_commit_sha: pr.merge_commit_sha ?? null,
-          upstream: isUp,
-          version: parseVersion(pr.title),
-        })
-      }
-      return [opens, merged] as const
+      const mine = (pr: any) => pr.user?.login === author && (isUp || (pr.head?.ref || '').includes('base-site'))
+      // même adresse que les PRs ouvertes : un seul appel pour les deux
+      const pulls = await this.list('renovate', repo, '/pulls', tok, { state: 'open', per_page: 100 })
+      const opens = pulls
+        ? await pmap(pulls.filter(mine), MAX_WORKERS, async (pr) => ({
+            repo,
+            number: pr.number,
+            title: emojify(pr.title),
+            created_at: fmtDt(pr.created_at),
+            url: pr.html_url,
+            sha: pr.head.sha,
+            upstream: isUp,
+            version: parseVersion(pr.title),
+            ci: await this.ciOf(pr.head.sha, repo, tok, this.data.renovate.find((x) => x.repo === repo && x.number === pr.number)?.ci),
+          }))
+        : this.kept('renovate', repo, this.data.renovate)
+      const closed = await this.list('renovate-merged', repo, '/pulls', tok, { state: 'closed', per_page: 10, sort: 'updated', direction: 'desc' })
+      const merged = closed
+        ? await pmap(closed.filter((pr) => mine(pr) && pr.merged_at && pr.merged_at >= since), MAX_WORKERS, async (pr) => ({
+            repo,
+            number: pr.number,
+            title: emojify(pr.title),
+            merged_at: fmtDt(pr.merged_at),
+            merged_at_raw: pr.merged_at,
+            url: pr.html_url,
+            merge_commit_sha: pr.merge_commit_sha ?? null,
+            upstream: isUp,
+            version: parseVersion(pr.title),
+            ci: pr.merge_commit_sha
+              ? await this.ciOf(pr.merge_commit_sha, repo, tok, this.data.renovate_merged.find((x) => x.repo === repo && x.number === pr.number)?.ci)
+              : ciSummary([]),
+          }))
+        : this.kept('renovate-merged', repo, this.data.renovate_merged).filter((x) => x.merged_at_raw >= since)
+      return { opens, merged }
     })
-    let opens: any[] = results.flatMap(([o]) => o)
-    let merged: any[] = results.flatMap(([, m]) => m)
-    if (opens.length)
-      opens = await pmap(opens, MAX_WORKERS, async ([repo, pr, isUp]) => ({
-        repo,
-        number: pr.number,
-        title: emojify(pr.title),
-        created_at: fmtDt(pr.created_at),
-        url: pr.html_url,
-        upstream: isUp,
-        version: parseVersion(pr.title),
-        ci: await this.ciOf(pr.head.sha, repo, tok),
-      }))
-    if (merged.length)
-      merged = await pmap(merged, MAX_WORKERS, async (pr) => ({
-        ...pr,
-        ci: ciSummary(pr.merge_commit_sha ? await this.checkRuns(pr.merge_commit_sha, pr.repo, tok) : []),
-      }))
-    return [opens, merged]
+    return [results.flatMap((r) => r.opens), results.flatMap((r) => r.merged)]
   }
 
   // ── Journal : ce qui a changé d'un cycle à l'autre ───────────────────────────
@@ -1012,7 +1077,7 @@ export class GitHubAccount {
       for (const pr of after.prs || []) {
         const was = old.get(prKey(pr))
         if (ciState(pr) === 'fail' && ciState(was || {}) !== 'fail')
-          out.push(ev('pr-fail', 'bad', 'github', `✗ CI fail — ${pr.repo} #${pr.number}`, { body: pr.title, repo: pr.repo, url: pr.url, tag: `pr:${prKey(pr)}`, sticky: true }))
+          out.push(ev('pr-fail', 'bad', 'github', `✗ CI en échec — ${pr.repo} #${pr.number}`, { body: pr.title, repo: pr.repo, url: pr.url, tag: `pr:${prKey(pr)}`, sticky: true }))
         // `was` obligatoire : une PR découverte déjà verte n'est pas un passage au vert.
         else if (ciState(pr) === 'pass' && was && ciState(was) !== 'pass')
           out.push(ev('pr-pass', 'ok', 'github', `✓ CI pass — ${pr.repo} #${pr.number}`, { body: pr.title, repo: pr.repo, url: pr.url, tag: `pr:${prKey(pr)}` }))
@@ -1053,7 +1118,7 @@ export class GitHubAccount {
         if (!was) out.push(ev('ren-new', 'info', 'github', `🤖 Renovate disponible — ${pr.repo}`, { body: pr.title, repo: pr.repo, url: pr.url, tag: `ren:${prKey(pr)}` }))
         else if (ciState(pr) === 'fail' && ciState(was) !== 'fail')
           out.push(
-            ev('ren-fail', 'bad', 'github', `🤖 Renovate CI fail — ${pr.repo} #${pr.number}`, { body: pr.title, repo: pr.repo, url: pr.url, tag: `renci:${prKey(pr)}`, sticky: true }),
+            ev('ren-fail', 'bad', 'github', `🤖 Renovate en échec — ${pr.repo} #${pr.number}`, { body: pr.title, repo: pr.repo, url: pr.url, tag: `renci:${prKey(pr)}`, sticky: true }),
           )
       }
       old = byKey(before.renovate_merged)
@@ -1151,6 +1216,7 @@ export class GitHubAccount {
     const label = todo.length === SECTIONS.length ? 'tout' : todo.join(', ')
     console.log(`⏳ GitHub : fetch ${label} pour ${user}… [${new Date().toTimeString().slice(0, 8)}]`)
     try {
+      this.quiet.clear()
       const jobs: Record<string, () => Promise<unknown>> = {
         branches: () => this.fetchBranches(tok, user),
         prs: () => this.fetchPrs(tok, user),
@@ -1186,9 +1252,8 @@ export class GitHubAccount {
         // Marge : l'horloge de GitHub et la nôtre ne sont pas réglées à la seconde.
         const last = this.state.ts
         const since = last ? new Date((last - 600) * 1000).toISOString().replace(/\.\d{3}Z$/, 'Z') : null
-        this.record(this.diff(before, this.data, known, since))
+        this.record(this.diff(before, this.data, known, since).filter((e) => !this.quiet.has(e.repo.slice(e.repo.lastIndexOf('/') + 1))))
       }
-      if (user === this.CFG.me && todo.includes('prs')) this.myPrs = this.data.prs
       if (todo.includes('prs')) await this.readInbox(tok)
       await this.settleMissing(tok)
       this.state.ts = Date.now() / 1000
@@ -1206,7 +1271,7 @@ export class GitHubAccount {
   /** Ce qui vient d'arriver pour moi : demandes de revue, commentaires, mentions. */
   private async readInbox(tok: string): Promise<void> {
     const repos: string[] = this.CFG.repos || []
-    const mine = new Set(this.myPrs.map(prKey))
+    const mine = new Set(this.myOpen.map(prKey))
     const get = (p: string, params: Record<string, unknown>) => this.gh(p, tok, params)
     const found = [...this.inbox.newReviews(repos), ...(await this.inbox.comments(repos, (r) => this.owner(r), get, this.CFG.me, mine))]
     this.record(found)
@@ -1222,10 +1287,12 @@ export class GitHubAccount {
   }
 
   /** Ce qui attend une action sur ce compte, d'après l'état courant (`todo.ts`). */
-  todo(): { id: string; kind: string; level: string; source: string; title: string; body: string; repo: string; url: string }[] {
+  todo(): TodoLine[] {
     const up = this.CFG.upstream_repo || 'upstream'
-    const line = (kind: string, level: string, title: string, pr: any) => ({
-      id: `${kind}:${prKey(pr)}`,
+    const repos: string[] = this.CFG.repos || []
+    const line = (kind: string, level: TodoLine['level'], title: string, pr: any, state: string): TodoLine => ({
+      id: `${kind}:${pr.url || prKey(pr)}`,
+      state,
       kind,
       level,
       source: 'github',
@@ -1234,12 +1301,14 @@ export class GitHubAccount {
       repo: pr.repo,
       url: pr.url || '',
     })
+    // l'état d'un échec : les runs en échec (un nouveau commit ou une relance en donne d'autres)
+    const runs = (pr: any) => [pr.sha || pr.merge_commit_sha || '', ...(pr.ci?.checks || []).filter((c: any) => c.state === 'fail').map((c: any) => c.url || c.name).sort()].join(' ')
     const failed = (list: any[]) => list.filter((p) => ciState(p) === 'fail')
     return [
-      ...this.inbox.reviews(this.CFG.repos || []).map((pr) => line('gh-review', 'info', `👀 Revue demandée — ${pr.repo} #${pr.number}`, pr)),
-      ...failed(this.myPrs).map((pr) => line('pr-fail', 'bad', `✗ CI en échec — ${pr.repo} #${pr.number}`, pr)),
-      ...failed(this.data.renovate).map((pr) => line('ren-fail', 'bad', `🤖 Renovate en échec — ${pr.repo} #${pr.number}`, pr)),
-      ...failed(this.data.renovate_merged).map((pr) => line('rm-fail', 'bad', `⛔ ${up}${pr.version ? ` v${pr.version}` : ''} KO sur ${pr.repo}`, pr)),
+      ...this.inbox.reviews(repos).map((pr) => line('gh-review', 'info', `👀 Revue demandée — ${pr.repo} #${pr.number}`, pr, pr.sha)),
+      ...failed(this.myOpen.filter((p) => repos.includes(p.repo))).map((pr) => line('pr-fail', 'bad', `✗ CI en échec — ${pr.repo} #${pr.number}`, pr, runs(pr))),
+      ...failed(this.data.renovate).map((pr) => line('ren-fail', 'bad', `🤖 Renovate en échec — ${pr.repo} #${pr.number}`, pr, runs(pr))),
+      ...failed(this.data.renovate_merged).map((pr) => line('rm-fail', 'bad', `⛔ ${up}${pr.version ? ` v${pr.version}` : ''} KO sur ${pr.repo}`, pr, runs(pr))),
     ]
   }
 

@@ -9,9 +9,22 @@ import { confirmDialog } from './ConfirmHost'
 import { EventRow } from './EventFeed'
 import { activityOf, groupEvents, levelOf, othersOf, titleOf, type BellPrefs } from '../lib/bellPrefs'
 import type { SiteMessage } from '../lib/siteMessages'
+import { isIgnored, unreadLine, type Ignorable, type Ignored } from '../lib/todoIgnore'
 import type { CustomTab } from '../types'
 
 const SHOWN = 20
+
+/** Une ligne et son « Ignorer » (à côté, pas dedans : la ligne est elle-même un bouton ou un lien). */
+function Ignoring({ children, onIgnore }: { children: React.ReactNode; onIgnore: () => void }) {
+  return (
+    <div className="bell-todo">
+      {children}
+      <button className="bell-ignore" onClick={onIgnore} title="La retirer jusqu'à ce que son état change">
+        Ignorer
+      </button>
+    </div>
+  )
+}
 
 /** Une ligne « À faire » : même rangée que le journal, sans heure (c'est un état, pas un moment). */
 function TodoRow({ line: t, quiet, showAccount, onHere, onOut }: { line: TodoLine; quiet: boolean; showAccount: boolean; onHere?: () => void; onOut: () => void }) {
@@ -74,6 +87,10 @@ type Message = SiteMessage & { tab: CustomTab }
 export default function EventBell({
   events,
   todo,
+  todoErrors,
+  ignored,
+  onIgnore,
+  onRestore,
   count,
   latest,
   prefs,
@@ -101,6 +118,10 @@ export default function EventBell({
   onOpenTrello?: () => void
   events: HdEvent[]
   todo: TodoLine[]
+  todoErrors: string[]
+  ignored: Ignored
+  onIgnore: (line: Ignorable) => void
+  onRestore: () => void
   /** Le compteur : « À faire » seulement. */
   count: number
   /** `seq` du plus récent : panneau ouvert, ce qui arrive est lu. */
@@ -155,11 +176,17 @@ export default function EventBell({
   // Une version Renovate sur six repos = une ligne (issue #131).
   const groups = groupEvents(journal)
   const shown = groups.slice(0, SHOWN)
-  const lines = todo.filter((t) => inFilter(t.source))
-  const unreads = filter === 'all' || filter === 'basecamp' ? bcAll : []
-  const trUnreads = filter === 'all' || filter === 'trello' ? trAll : []
+  const wanted = (l: Ignorable) => !isIgnored(l, ignored)
+  const kept = todo.filter(wanted)
+  const bcKept = bcAll.filter((n) => wanted(unreadLine('bc', n)))
+  const trKept = trAll.filter((n) => wanted(unreadLine('tr', n)))
+  const lines = kept.filter((t) => inFilter(t.source))
+  const unreads = filter === 'all' || filter === 'basecamp' ? bcKept : []
+  const trUnreads = filter === 'all' || filter === 'trello' ? trKept : []
   const toDo = lines.length + unreads.length + trUnreads.length
-  const codeTodo = todo.filter((t) => CODE_SOURCES.has(t.source)).length
+  const hidden = todo.length - kept.length + (bcAll.length - bcKept.length) + (trAll.length - trKept.length)
+  const codeTodo = kept.filter((t) => CODE_SOURCES.has(t.source)).length
+  const codeErrors = filter === 'all' || filter === 'code' ? todoErrors : []
   const blocked = notif === 'unsupported' || notif === 'insecure' || notif === 'denied'
   const go = (fn: () => void) => () => {
     setOpen(false)
@@ -189,8 +216,8 @@ export default function EventBell({
                   [
                     ['all', 'Tout'],
                     ['code', `GitHub & Local${codeTodo ? ` · ${codeTodo}` : ''}`],
-                    ...(bc ? [['basecamp', `🏕 Basecamp${bcAll.length ? ` · ${bcAll.length}` : ''}`] as const] : []),
-                    ...(tr ? [['trello', `📋 Trello${trAll.length ? ` · ${trAll.length}` : ''}`] as const] : []),
+                    ...(bc ? [['basecamp', `🏕 Basecamp${bcKept.length ? ` · ${bcKept.length}` : ''}`] as const] : []),
+                    ...(tr ? [['trello', `📋 Trello${trKept.length ? ` · ${trKept.length}` : ''}`] as const] : []),
                   ] as const
                 ).map(([id, label]) => (
                   <button
@@ -204,9 +231,7 @@ export default function EventBell({
                   </button>
                 ))}
               </span>
-            ) : (
-              null
-            )}
+            ) : null}
             <span className="set-spacer" />
             {events.length > 0 ? (
               <button
@@ -253,18 +278,31 @@ export default function EventBell({
             {error ? <p className="gh-empty">✗ journal illisible : {error}</p> : null}
             <div className="bell-section">
               À faire{toDo ? ` · ${toDo}` : ''}
+              {hidden ? (
+                <>
+                  <span className="set-spacer" />
+                  <button className="bell-link" onClick={onRestore}>
+                    réafficher les ignorées ({hidden})
+                  </button>
+                </>
+              ) : null}
             </div>
-            {!toDo ? <p className="bell-none">Rien à faire.</p> : null}
+            {codeErrors.map((why) => (
+              <p key={why} className="bell-warn">⚠ GitHub illisible : {why}. La liste ci-dessous date de la dernière lecture.</p>
+            ))}
+            {!toDo && !codeErrors.length ? <p className="bell-none">Rien à faire.</p> : null}
             {lines.map((t) => {
               const e = { ...t, seq: 0, ts: 0, tag: t.id, sticky: false }
               const here = inApp(e)
               return (
-                <TodoRow key={t.id} line={t} quiet={levelOf(prefs, t.kind) === 'quiet'} showAccount={multiAccount} onHere={here && go(here)} onOut={close} />
+                <Ignoring key={t.id} onIgnore={() => onIgnore(t)}>
+                  <TodoRow line={t} quiet={levelOf(prefs, t.kind) === 'quiet'} showAccount={multiAccount} onHere={here && go(here)} onOut={close} />
+                </Ignoring>
               )
             })}
             {unreads.map((n) => (
+              <Ignoring key={n.id} onIgnore={() => onIgnore(unreadLine('bc', n))}>
               <a
-                key={n.id}
                 className="ev-row is-info is-unread"
                 href={n.url}
                 target="_blank"
@@ -287,10 +325,11 @@ export default function EventBell({
                   </div>
                 </div>
               </a>
+              </Ignoring>
             ))}
             {trUnreads.map((n) => (
+              <Ignoring key={`tr:${n.id}`} onIgnore={() => onIgnore(unreadLine('tr', n))}>
               <a
-                key={`tr:${n.id}`}
                 className="ev-row is-info is-unread"
                 href={n.url}
                 target="_blank"
@@ -312,6 +351,7 @@ export default function EventBell({
                   </div>
                 </div>
               </a>
+              </Ignoring>
             ))}
             {messages.length && filter === 'all' ? (
               <>

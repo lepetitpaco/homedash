@@ -27,6 +27,7 @@ server/                   TypeScript « effaçable » : lancé tel quel en dev, 
   perflog.ts              journal de performance facultatif (ui.perfLog) : data/perf/, 30 jours
   perfreport.ts           ce journal résumé jour par jour (Réglages → Diagnostic, scripts/perf-report.mjs)
   events.ts               journal des événements (la cloche)
+  todoline.ts             le type d'une ligne « À faire », partagé avec la page (types seulement)
   todo.ts                 la zone « À faire » de la cloche, calculée depuis l'état courant (jamais le journal)
   ghinbox.ts              revue demandée (liste des PRs déjà lue), commentaires et mentions (ETag, toutes les 2 min)
   gitread.ts              lecture des .git sans git ni écriture
@@ -45,7 +46,7 @@ src/
                           importPreview (aperçu avant import en listes), splitView (vue scindée : modes Flux / Messagerie et leurs deux cases, dispositions, son au dernier geste, pause, touches physiques et Maj, étiquettes AZERTY / QWERTY), splitViews (vues scindées gardées : `config.splitViews`, sans migration ; `last` = la dernière adresse de chaque copie), lastKeeper (écriture groupée de ces adresses : 5 s après la dernière navigation, au plus tard 60 s, jamais plus d'une fois par 30 s), SplitView.tsx / SplitViewComposer.tsx / SetSplit.tsx (la vue, sa fenêtre « Ajouter une vue scindée » et ses Réglages ; les copies du type Flux sont des webviews de plus sur la même partition, posées sur l'emplacement de leur panneau), tabCount (compteurs de Mes sites), railOrder (place des dossiers), siteSwitch (Ctrl+Tab),
                           dockerTabs (lignes Docker), settingsIndex (ce que la recherche trouve dans Réglages),
                           issueText (corps d'une issue liée), openTabs (↗ ouvrir les N), bcStats (📊 Stats),
-                          bellPrefs (ce qui compte dans la cloche, une PR = une ligne), siteMessages et useSiteMessages (les notifications des sites, en mémoire), unreadSites (non-lus près de la cloche),
+                          bellPrefs (ce qui compte dans la cloche, une PR = une ligne), todoIgnore (lignes ignorées), siteMessages et useSiteMessages (les notifications des sites, en mémoire), unreadSites (non-lus près de la cloche),
                           ghDate (dates GitHub à l'heure locale), whatsNew (cartes « Quoi de neuf » par version)
   styles/                 index.css importe les feuilles dans l'ordre de la cascade
 desktop/                  l'appli (Electron)

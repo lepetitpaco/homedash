@@ -12,7 +12,7 @@
  *    de doublon quand deux onglets homedash sont ouverts ;
  *  · au-delà de GROUP_MIN événements de même nature dans un lot, une seule
  *    notification groupée (une release base-site ouvre 8 PRs d'un coup) ;
- *  · les non-lus dans le titre et l'icône de l'onglet, qui ne dépendent pas des
+ *  · le compteur de la cloche dans le titre et l'icône de l'onglet, qui ne dépend pas des
  *    notifications système (en sourdine par défaut).
  */
 import type { HdEvent, InApp } from './events'
@@ -129,7 +129,7 @@ export function testNotification(report?: (line: string) => void): void {
 // ── Non-lus dans l'onglet du navigateur ───────────────────────────────────────
 // Titre « (3) GitHub · homedash » et pastille rouge sur l'icône : visible depuis
 // n'importe quel autre onglet, sans dépendre des notifications système. Même
-// compteur que la cloche — les deux s'effacent quand on ouvre le panneau.
+// compteur que la cloche : ce qui est « À faire ».
 let baseTitle = ''
 let unread = 0
 let baseIcon: string | null = null
@@ -167,7 +167,7 @@ export function setUnread(n: number) {
 // ── Rendu d'un lot d'événements ───────────────────────────────────────────────
 /** Titres groupés, par nature. Un `kind` inconnu retombe sur un décompte nu. */
 const GROUP_TITLE: Record<string, (n: number) => [string, string]> = {
-  'pr-fail': (n) => [`✗ CI fail sur ${n} de mes PRs`, ''],
+  'pr-fail': (n) => [`✗ CI en échec sur ${n} de mes PRs`, ''],
   'pr-pass': (n) => [`✓ CI verte sur ${n} de mes PRs`, ''],
   'pr-merged': (n) => [`🎉 ${n} de mes PRs sont mergées`, ''],
   'gh-review': (n) => [`👀 ${n} revues demandées`, ''],
@@ -175,7 +175,7 @@ const GROUP_TITLE: Record<string, (n: number) => [string, string]> = {
   'gh-comment': (n) => [`💬 ${n} commentaires sur mes PRs`, ''],
   'branch-merged': (n) => [`🌿 ${n} de mes branches sont mergées`, ''],
   'ren-new': (n) => [`🤖 ${n} PRs Renovate disponibles`, ''],
-  'ren-fail': (n) => [`🤖 CI fail sur ${n} PRs Renovate`, ''],
+  'ren-fail': (n) => [`🤖 CI en échec sur ${n} PRs Renovate`, ''],
   'rm-new': (n) => [`✅ ${n} PRs Renovate mergées`, ''],
   'rm-pass': (n) => [`🟢 ${n} projets validés`, 'CI verte : tu peux merger les autres.'],
   'rm-fail': (n) => [`⛔ ${n} projets KO après merge`, 'Ne pas propager.'],

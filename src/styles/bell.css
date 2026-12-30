@@ -248,3 +248,55 @@
 .bell-list button.ev-row .ev-main {
   min-width: 0;
 }
+
+.bell-todo {
+  display: flex;
+  align-items: stretch;
+  border-top: 1px solid var(--border-soft);
+}
+.bell-list .bell-todo .ev-row {
+  flex: 1;
+  min-width: 0;
+  border-top: 0;
+}
+.bell-ignore {
+  flex: none;
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 0.6rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.68rem;
+  color: var(--text-faint);
+  cursor: pointer;
+}
+.bell-ignore:hover,
+.bell-ignore:focus-visible {
+  color: var(--text);
+}
+.bell-warn {
+  padding: 0.2rem 0.9rem 0.45rem;
+  font-size: 0.75rem;
+  color: var(--sig-warn);
+}
+/* Écran étroit : le panneau prend la largeur de la barre du haut (calé sur la cloche, il débordait à gauche). */
+@media (max-width: 640px) {
+  .bell {
+    position: static;
+  }
+  .bell-panel {
+    top: 100%;
+    left: 8px;
+    right: 8px;
+    width: auto;
+  }
+  .bell-head {
+    flex-wrap: wrap;
+  }
+  .bell-head .bell-filters {
+    margin-left: 0;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+}

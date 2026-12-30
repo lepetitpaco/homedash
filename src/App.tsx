@@ -71,6 +71,7 @@ import { useUsage } from './hooks/useUsage'
 import { useEvents, type HdEvent } from './lib/events'
 import { levelOf, todoCount } from './lib/bellPrefs'
 import { useSiteMessages } from './lib/useSiteMessages'
+import { isIgnored, unreadLine, useIgnored } from './lib/todoIgnore'
 import { lateCount, useBasecamp, type BcFound, type BcTask } from './lib/basecamp'
 import { bcKey, issuesByTask, whereOf, type IssueTask } from './lib/bcIssues'
 import { lateCount as trLateCount, useTrello, type TrCard } from './lib/trello'
@@ -786,10 +787,14 @@ export default function App() {
     return off
   }, [raw])
   const events = useEvents(inApp, eventsOff, cfg?.ui.bellKinds)
-  // Le compteur de la cloche (#204) : « À faire » seulement, notifs Basecamp / Trello non lues comprises.
-  const unreadOf = (data: { enabled: boolean; unreads?: unknown[] } | null | undefined, kind: string) =>
-    data?.enabled && levelOf(cfg?.ui.bellKinds, kind) === 'notify' ? (data.unreads?.length ?? 0) : 0
-  const bellCount = todoCount(events.todo, cfg?.ui.bellKinds) + unreadOf(bc.data, 'bc-notif') + unreadOf(tr.data, 'tr-notif')
+  // Le compteur de la cloche (#204) : « À faire » seulement, notifs Basecamp / Trello non lues comprises, sans les ignorées.
+  const todoIgnored = useIgnored()
+  const unreadOf = (source: 'bc' | 'tr', data: { enabled: boolean; unreads?: { id: string | number; ts?: number | null }[] } | null | undefined) =>
+    data?.enabled && levelOf(cfg?.ui.bellKinds, `${source}-notif`) === 'notify'
+      ? (data.unreads ?? []).filter((n) => !isIgnored(unreadLine(source, n), todoIgnored.ignored)).length
+      : 0
+  const bellCount =
+    todoCount(events.todo.filter((t) => !isIgnored(t, todoIgnored.ignored)), cfg?.ui.bellKinds) + unreadOf('bc', bc.data) + unreadOf('tr', tr.data)
   const siteMessages = useSiteMessages(allTabs, guestTab, tabSessions)
   // ⌘R sur un onglet natif (appli 2.0) : relire GitHub, le disque et Basecamp,
   // sans recharger la page ni remonter les sites (issue #63).
@@ -813,8 +818,7 @@ export default function App() {
     void loadNotes().then(setNotes)
   }, [])
 
-  // Non-lus du journal dans le titre et l'icône de l'onglet du navigateur : même
-  // compteur que la cloche, effacé quand on ouvre son panneau ou l'historique.
+  // Le compteur de la cloche aussi dans le titre et l'icône de l'onglet du navigateur.
   const markEvents = events.markSeen
   useEffect(() => setUnread(bellCount), [bellCount])
   useEffect(() => setPerfLog(cfg?.ui.perfLog === true), [cfg?.ui.perfLog])
@@ -2852,6 +2856,10 @@ export default function App() {
             <EventBell
               events={events.events}
               todo={events.todo}
+              todoErrors={events.todoErrors}
+              ignored={todoIgnored.ignored}
+              onIgnore={todoIgnored.ignore}
+              onRestore={todoIgnored.restore}
               count={bellCount}
               latest={events.latest}
               prefs={cfg?.ui.bellKinds}

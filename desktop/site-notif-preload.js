@@ -5,7 +5,7 @@
  */
 const { contextBridge, ipcRenderer } = require('electron')
 
-// <tap> : exécuté dans le monde de la page ; autonome, testé (tests-ts/sitenotif.test.ts).
+// <tap> : exécuté dans le monde de la page ; autonome, testé (tests-ts/cloche.test.ts).
 function tap(report) {
   const tell = (title, options) => {
     try {

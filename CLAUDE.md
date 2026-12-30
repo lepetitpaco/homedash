@@ -251,8 +251,13 @@ Les versions publiées sont construites par `.github/workflows/release.yml` (Mac
 - **Trois zones** (#204) : « À faire » vient de l'état courant (`todo.ts`, plus les non lues Basecamp / Trello), seule
   comptée ; « Activité » du journal, jamais comptée. Un nouveau type : sa famille dans `bellPrefs.ts` (`todo: true`
   s'il a une ligne « À faire »). `latestPerPr` se fait **avant** de masquer un type, sinon un état dépassé reparaît.
-- « À faire » ne suit pas l'utilisateur observé dans l'onglet GitHub : mes PRs sont gardées (`myPrs`).
-- **Messages des sites** (`desktop/site-notif*.js`) : en mémoire seulement, jamais sur disque, ni journal, ni console.
+- « À faire » ne suit pas l'utilisateur observé dans l'onglet GitHub : mes PRs sortent de la liste complète (`myOpen`).
+- **Illisible n'est pas vide** (401, 403, limite, panne) : les lectures passent par `list()`, qui rend `null` ; on garde les
+  lignes d'avant (seulement celles lues avec ce jeton) et la zone le dit. Une liste jamais lue ne fait aucune
+  nouveauté quand elle revient. Toute nouvelle lecture qui nourrit « À faire » ou le journal suit la même règle.
+- « Ignorer » une ligne « À faire » (`todoIgnore.ts`, navigateur) vaut pour son `state` seulement.
+- **Messages des sites** (`desktop/site-notif*.js`) : en mémoire seulement : homedash ne les écrit ni sur disque, ni au journal, ni en console (Chromium garde
+  de son côté celles des service workers dans le profil : ne pas promettre « jamais sur disque »).
   Préchargement de session `frame` **et** `service-worker` (testé sous Electron 44) : sans le second, rien de ce qu'un
   service worker affiche seul. `Proxy` autour de `Notification` : la notification du système reste celle du site.
 - `seq` (jamais réutilisé, même après `clear()`) et non `ts` pour repérer le nouveau.

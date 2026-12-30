@@ -10,6 +10,8 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
 - Nettoyage local en une seule ligne ; une PR = une ligne avec son dernier état.
 - Nouveau : revue demandée (À faire), commentaires sur mes PRs et mentions GitHub (Activité), sans droit de plus sur le jeton.
 - Rapport à publier dans « À faire » (14 jours au plus).
+- « Ignorer » par ligne « À faire », jusqu'à ce que son état change ; « GitHub illisible » dit quand la liste n'est plus à jour.
+- Commentaires discrets par défaut ; 100 PRs ouvertes lues par dépôt ; panneau de la cloche entier sur écran étroit.
 - Ouvrir la cloche ne remet plus le compteur à zéro ; « Discret » et « Masqué » valent aussi pour les non lues Basecamp / Trello.
 
 ## Sauvegardes, transfert et connexions (#201)

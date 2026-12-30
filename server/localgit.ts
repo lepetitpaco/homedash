@@ -12,6 +12,7 @@ import fs from 'node:fs'
 
 import * as github from './accounts.ts' // vue regroupée de tous les comptes
 import * as events from './events.ts'
+import type { TodoLine } from './todoline.ts'
 import * as gitread from './gitread.ts'
 import * as paths from './paths.ts'
 import * as perflog from './perflog.ts'
@@ -623,13 +624,14 @@ export function recordCleanup(repos: Record<string, any>[]): void {
 }
 
 // ── « À faire » : une seule ligne pour tout le ménage (#204) ────────────────────
-export function cleanupLine(repos: Record<string, any>[]): { id: string; kind: string; level: string; source: string; title: string; body: string; repo: string; url: string }[] {
+export function cleanupLine(repos: Record<string, any>[]): TodoLine[] {
   const all = [...removable(repos).values()]
   if (!all.length) return []
   const names = [...new Set(all.map(([r]) => r.name as string))]
   return [
     {
       id: 'local-cleanup',
+      state: [...removable(repos).keys()].sort().join(' ').replaceAll('\u0000', '/'),
       kind: 'local-cleanup',
       level: 'warn',
       source: 'local',
@@ -641,7 +643,7 @@ export function cleanupLine(repos: Record<string, any>[]): { id: string; kind: s
   ]
 }
 
-export function todo(): ReturnType<typeof cleanupLine> {
+export function todo(): TodoLine[] {
   return enabled() ? cleanupLine(data.repos) : []
 }
 

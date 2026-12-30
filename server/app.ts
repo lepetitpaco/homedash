@@ -493,7 +493,7 @@ async function apiGet(req: Req): Promise<Res> {
     const since = q(req, 'since') || ''
     const limit = q(req, 'limit') || ''
     const journal = events.payload(/^\d+$/.test(since) ? Number(since) : null, /^\d+$/.test(limit) ? Number(limit) : events.MAX)
-    return json({ ...journal, todo: todo.list() })
+    return json({ ...journal, todo: todo.list(), todoErrors: todo.errors() })
   }
   if (p === '/api/perf') return json(perflog.usage())
   if (p === '/api/perf/report') {

@@ -256,9 +256,9 @@ La cloche, en haut à droite, en trois zones. Son nombre ne compte que **ce qui 
 
 | Zone | Ce qu'elle montre |
 | --- | --- |
-| **À faire** (seule comptée) | Revue demandée, CI en échec sur une de tes PRs, Renovate en échec, rapport à publier, branches à nettoyer (une seule ligne : « 12 branches à nettoyer »), notifs Basecamp / Trello non lues. Une ligne part toute seule quand c'est réglé. |
+| **À faire** (seule comptée) | Revue demandée, CI en échec sur une de tes PRs, Renovate en échec, rapport à publier, branches à nettoyer (une seule ligne : « 12 branches à nettoyer »), notifs Basecamp / Trello non lues. Une ligne part toute seule quand c'est réglé ; *Ignorer* la retire jusqu'à ce que son état change (nouveau commit, nouvel échec, nouveau message). |
 | **Messages** (appli de bureau) | Les notifications de tes sites ; un clic ouvre le site. |
-| **Activité** (jamais comptée) | Ce qui est arrivé : CI repassée au vert, PR mergée, commentaire ou mention GitHub, Renovate, version disponible. Une PR = une ligne, avec son dernier état. |
+| **Activité** (jamais comptée) | Ce qui est arrivé : CI repassée au vert, PR mergée, mention GitHub, commentaires (discrets au départ, groupés par PR), Renovate, version disponible. Une PR = une ligne, avec son dernier état. |
 
 ![La cloche ouverte](docs/screenshots/cloche.jpg)
 
@@ -268,8 +268,8 @@ La cloche, en haut à droite, en trois zones. Son nombre ne compte que **ce qui 
   *Basecamp*, *Trello* (ces deux derniers quand le service est connecté).
 - **Notifs Basecamp** : les non lues dans *À faire*, puis, une fois lues, dans *Activité*, où elles **restent**.
 - **Messages des sites** : *effacer* les retire de la cloche (rien ne change dans le site). Pour en couper un :
-  *Réglages → Notifications → Messages des sites*. Ils sont gardés **en mémoire seulement** : recharger ou
-  quitter homedash les oublie. Il faut que le site soit chargé, et ses notifications autorisées dans le site.
+  *Réglages → Notifications → Messages des sites*. homedash les garde **en mémoire seulement** : le recharger ou
+  le quitter les oublie. Au plus 5 par site. Il faut que le site soit chargé, et ses notifications autorisées dans le site.
 - **Tout actualiser** : ⟳ à côté de la cloche relit GitHub, Basecamp, Trello, tes dépôts, la cloche et les
   non-lus de tes sites (ceux en veille sont réveillés).
 - **Notifications du système** : *activer* en bas de la cloche (coupées au départ).
@@ -284,7 +284,10 @@ La cloche, en haut à droite, en trois zones. Son nombre ne compte que **ce qui 
 
 - Ouvrir la cloche ne fait pas baisser son nombre : c'est régler la chose qui le fait.
 - **Revue, commentaires, mentions** : sur les dépôts suivis pour les PRs, sans droit de plus sur ton jeton. La
-  revue demandée à une équipe entière n'est pas vue. Commentaires et mentions sont relus toutes les 2 minutes.
+  revue demandée à une équipe entière n'est pas vue, ni au-delà des 100 PRs ouvertes les plus récentes d'un dépôt.
+  Commentaires et mentions sont relus toutes les 2 minutes.
+- **« GitHub illisible »** dans la cloche : jeton expiré, accès refusé, limite d'appels ou panne. La liste garde
+  l'état de la dernière lecture ; pour un jeton expiré, *Réglages → GitHub*.
 - **Rapport à publier** : reste dans *À faire* 14 jours au plus, ou jusqu'à ce qu'il soit publié ou écarté.
 - **Ce qui échappe aux Messages** : un site en veille ou pas chargé, une notification affichée par un cadre
   intégré à la page, et tout ce qu'un site n'envoie qu'en « push » (l'appli ne les reçoit pas du tout).

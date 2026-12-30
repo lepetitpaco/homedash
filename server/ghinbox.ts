@@ -16,7 +16,7 @@ const MARGIN = 600
 const SEEN_MAX = 2000
 const PARALLEL = 10
 
-export type Review = { repo: string; number: number; title: string; url: string }
+export type Review = { repo: string; number: number; title: string; url: string; sha: string }
 
 /** PRs ouvertes d'un repo où la revue de `me` est attendue (les brouillons attendront). */
 export function reviewsIn(repo: string, pulls: any[], me: string): Review[] {
@@ -24,7 +24,7 @@ export function reviewsIn(repo: string, pulls: any[], me: string): Review[] {
   if (!want) return []
   return pulls
     .filter((pr) => !pr.draft && (pr.requested_reviewers || []).some((r: any) => String(r?.login || '').toLowerCase() === want))
-    .map((pr) => ({ repo, number: pr.number, title: pr.title || '', url: pr.html_url || '' }))
+    .map((pr) => ({ repo, number: pr.number, title: pr.title || '', url: pr.html_url || '', sha: pr.head?.sha || '' }))
 }
 
 export function mentions(body: unknown, me: string): boolean {
@@ -38,15 +38,18 @@ type Get = (path: string, params: Record<string, unknown>) => Promise<any>
 export class Inbox {
   /** Revues attendues de moi, repo par repo. */
   private byRepo = new Map<string, Review[]>()
-  /** `null` = pas encore amorcé : la première passe n'annonce rien. */
-  private knownReviews: Set<string> | null = null
+  /** Revues déjà connues, repo par repo ; un repo absent n'est pas amorcé : sa première lecture n'annonce rien. */
+  private knownReviews = new Map<string, Set<number>>()
   private seen = new Set<string>()
   /** Début de la dernière passe des commentaires, en secondes ; 0 = jamais. */
   private last = 0
+  /** Dernière lecture réussie de chaque liste de commentaires : un échec ne fait rien perdre. */
+  private readAt = new Map<string, number>()
 
   reset(): void {
     this.byRepo.clear()
-    this.knownReviews = null
+    this.knownReviews.clear()
+    this.readAt.clear()
     this.seen.clear()
     this.last = 0
   }
@@ -60,23 +63,26 @@ export class Inbox {
     return repos.flatMap((r) => this.byRepo.get(r) || [])
   }
 
-  /** Événements des demandes de revue apparues depuis la passe d'avant. */
+  /** Événements des demandes de revue apparues depuis la passe d'avant. Un repo illisible garde les siennes. */
   newReviews(repos: string[]): events.Event[] {
-    const list = this.reviews(repos)
-    const known = this.knownReviews
-    this.knownReviews = new Set(list.map((r) => `${r.repo}#${r.number}`))
-    if (!known) return []
-    return list
-      .filter((r) => !known.has(`${r.repo}#${r.number}`))
-      .map((r) =>
-        events.event('gh-review', 'info', 'github', `👀 Revue demandée — ${r.repo} #${r.number}`, {
-          body: r.title,
-          repo: r.repo,
-          url: r.url,
-          tag: `review:${r.repo}#${r.number}`,
-          sticky: true,
-        }),
-      )
+    const out: events.Event[] = []
+    for (const repo of repos) {
+      const list = this.byRepo.get(repo)
+      if (!list) continue
+      const known = this.knownReviews.get(repo)
+      this.knownReviews.set(repo, new Set(list.map((r) => r.number)))
+      for (const r of known ? list.filter((x) => !known.has(x.number)) : [])
+        out.push(
+          events.event('gh-review', 'info', 'github', `👀 Revue demandée — ${r.repo} #${r.number}`, {
+            body: r.title,
+            repo: r.repo,
+            url: r.url,
+            tag: `review:${r.repo}#${r.number}`,
+            sticky: true,
+          }),
+        )
+    }
+    return out
   }
 
   /**
@@ -85,7 +91,6 @@ export class Inbox {
    */
   async comments(repos: string[], owner: (repo: string) => string, get: Get, me: string, mine: Set<string>, now = Date.now() / 1000): Promise<events.Event[]> {
     if (!me || now - this.last < COMMENTS_EVERY) return []
-    const since = this.last ? this.last - MARGIN : 0
     this.last = now
     const out: events.Event[] = []
     const asked = repos.flatMap((repo) => ['issues', 'pulls'].map((kind) => ({ repo, kind })))
@@ -96,7 +101,11 @@ export class Inbox {
       )
       for (const [j, { repo, kind }] of chunk.entries()) {
         const list = lists[j]
-        for (const c of Array.isArray(list) ? list : []) {
+        if (!Array.isArray(list)) continue
+        const read = this.readAt.get(`${repo}:${kind}`)
+        const since = read ? read - MARGIN : 0
+        this.readAt.set(`${repo}:${kind}`, now)
+        for (const c of list) {
           const key = `${kind}:${c.id}`
           if (this.seen.has(key)) continue
           this.seen.add(key)

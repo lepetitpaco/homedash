@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { notifyEvents } from './notifications'
 import { shown } from './errors'
+import type { TodoLine } from '../../server/todoline'
 import { latestPerPr, levelOf, type BellPrefs } from './bellPrefs'
 
 export type EventLevel = 'ok' | 'bad' | 'warn' | 'info'
@@ -25,20 +26,9 @@ export type HdEvent = {
   account?: string
 }
 
-/** Une ligne « À faire » de la cloche (`server/todo.ts`) : l'état courant, pas un événement. */
-export type TodoLine = {
-  id: string
-  kind: string
-  level: EventLevel
-  source: EventSource
-  repo: string
-  title: string
-  body: string
-  url: string
-  account?: string
-}
+export type { TodoLine }
 
-type Payload = { events: HdEvent[]; seq: number; total: number; todo?: TodoLine[] }
+type Payload = { events: HdEvent[]; seq: number; total: number; todo?: TodoLine[]; todoErrors?: string[] }
 
 /**
  * Où mène un événement DANS homedash (onglet Local, vue Issues de Basecamp) ;
@@ -58,7 +48,7 @@ function readSeen(): number {
 }
 
 /**
- * Sonde le journal et en tire les notifications.
+ * Sonde le journal (et la zone « À faire ») et en tire les notifications.
  *
  * Deux repères distincts, qui répondent à deux questions différentes :
  *
@@ -81,6 +71,8 @@ export function useEvents(inApp: InApp, off: EventSource[] = [], prefs: BellPref
   events: HdEvent[]
   /** La zone « À faire » : ce qui attend une action maintenant. */
   todo: TodoLine[]
+  /** Pourquoi « À faire » n'est pas à jour (GitHub illisible). */
+  todoErrors: string[]
   error: string | null
   /** `seq` du plus récent, et repère figé à l'ouverture de la page. */
   latest: number
@@ -94,6 +86,7 @@ export function useEvents(inApp: InApp, off: EventSource[] = [], prefs: BellPref
   const [seen, setSeenState] = useState<number>(readSeen)
   const [latest, setLatest] = useState(0)
   const [todo, setTodo] = useState<TodoLine[]>([])
+  const [todoErrors, setTodoErrors] = useState<string[]>([])
 
   const seenRef = useRef(seen)
   const baseline = useRef<number | null>(null)
@@ -129,6 +122,8 @@ export function useEvents(inApp: InApp, off: EventSource[] = [], prefs: BellPref
       setLatest(data.seq)
       const next = data.todo ?? []
       setTodo((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next))
+      const why = data.todoErrors ?? []
+      setTodoErrors((prev) => (prev.join() === why.join() ? prev : why))
 
       // Journal reparti en arrière (data/ remonté d'une sauvegarde, fichier
       // effacé) : les repères d'avant désigneraient un futur qui n'existe plus
@@ -195,6 +190,7 @@ export function useEvents(inApp: InApp, off: EventSource[] = [], prefs: BellPref
   return {
     events: kept,
     todo: lines,
+    todoErrors: offKey.split(',').includes('github') ? [] : todoErrors,
     error,
     latest,
     seen,

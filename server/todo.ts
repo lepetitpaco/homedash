@@ -9,27 +9,16 @@
 import * as accounts from './accounts.ts'
 import * as basecamp from './basecamp.ts'
 import * as localgit from './localgit.ts'
+import type { TodoLine } from './todoline.ts'
 import * as trello from './trello.ts'
 
 /** Un rapport plus ancien que ça et jamais publié n'est plus une chose à faire. */
 export const REPORT_DAYS = 14
 
-export type Todo = {
-  id: string
-  kind: string
-  level: string
-  source: string
-  title: string
-  body: string
-  repo: string
-  url: string
-  account?: string
-}
-
 type Obj = Record<string, any>
 
 /** Rapports écrits sur une issue liée, pas encore publiés ni écartés. */
-export function reports(kind: 'bc' | 'tr', issues: Obj[], done: Obj, now = Date.now()): Todo[] {
+export function reports(kind: 'bc' | 'tr', issues: Obj[], done: Obj, now = Date.now()): TodoLine[] {
   const tool = kind === 'bc' ? 'Basecamp' : 'Trello'
   return issues
     .filter((i) => {
@@ -38,8 +27,9 @@ export function reports(kind: 'bc' | 'tr', issues: Obj[], done: Obj, now = Date.
       const ts = Date.parse(rep.ts || '')
       return Number.isNaN(ts) || now - ts < REPORT_DAYS * 86400_000
     })
-    .map((i) => ({
-      id: `${kind}-report:${i.repo}#${i.number}`,
+    .map((i): TodoLine => ({
+      id: `${kind}-report:${i.url || `${i.repo}#${i.number}`}`,
+      state: String(i.report.id),
       kind: `${kind}-report`,
       level: 'ok',
       source: kind === 'bc' ? 'basecamp' : 'trello',
@@ -50,9 +40,9 @@ export function reports(kind: 'bc' | 'tr', issues: Obj[], done: Obj, now = Date.
     }))
 }
 
-export function list(): Todo[] {
+export function list(): TodoLine[] {
   const mods = accounts.allMods().filter((m) => m.token() && m.enabled())
-  const out: Todo[] = []
+  const out: TodoLine[] = []
   for (const m of mods) {
     const account = mods.length > 1 ? m.ACCOUNT.label || m.ACCOUNT.id : undefined
     out.push(...m.todo().map((t) => ({ ...t, account })))
@@ -60,6 +50,15 @@ export function list(): Todo[] {
   if (basecamp.active()) out.push(...reports('bc', mods.flatMap((m) => m.bcIssues().issues), basecamp.posted()))
   if (trello.active()) out.push(...reports('tr', mods.flatMap((m) => m.trIssues().issues), trello.posted()))
   out.push(...localgit.todo())
-  // deux comptes peuvent suivre le même repo : une PR = une ligne
+  // deux comptes peuvent suivre le même repo : une adresse = une ligne (`id` la contient)
   return [...new Map(out.map((t) => [t.id, t])).values()]
+}
+
+/** Pourquoi la zone n'est pas à jour, compte par compte. */
+export function errors(): string[] {
+  const mods = accounts.allMods().filter((m) => m.token() && m.enabled())
+  return mods.flatMap((m) => {
+    const why = m.todoError()
+    return why ? [`${mods.length > 1 ? `${m.ACCOUNT.label || m.ACCOUNT.id} : ` : ''}${why}`] : []
+  })
 }

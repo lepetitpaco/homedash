@@ -1,7 +1,8 @@
 /**
  * Notifications des sites dans la cloche (#204), côté processus principal : brancher les sessions des
  * sites et relayer à la page homedash. La notification du système n'est pas touchée. Le texte ne fait
- * que passer : jamais écrit sur disque, ni au journal, ni dans la console.
+ * que passer : homedash ne l'écrit nulle part (ni disque, ni journal, ni console).
+ * Chromium, lui, garde dans le profil du site les notifications d'un service worker, avec ou sans homedash.
  */
 const { ipcMain } = require('electron')
 const path = require('node:path')

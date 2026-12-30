@@ -7,8 +7,9 @@ import { GitHubAccount, setFetch } from '../server/github.ts'
 import { COMMENTS_EVERY, Inbox, mentions, reviewsIn } from '../server/ghinbox.ts'
 import { cleanupLine } from '../server/localgit.ts'
 import { REPORT_DAYS, reports } from '../server/todo.ts'
-import { activityOf, groupEvents, latestPerPr, titleOf, todoCount } from '../src/lib/bellPrefs.ts'
-import { addMessage, MESSAGES_MAX, messagesOn, siteOfWorker, type SiteMessage } from '../src/lib/siteMessages.ts'
+import { activityOf, cleanPrefs, groupEvents, latestPerPr, levelOf, titleOf, todoCount } from '../src/lib/bellPrefs.ts'
+import { addMessage, MESSAGES_MAX, MESSAGES_PER_SITE, messagesOn, siteOfWorker, type SiteMessage } from '../src/lib/siteMessages.ts'
+import { isIgnored, withIgnored } from '../src/lib/todoIgnore.ts'
 
 afterEach(() => setFetch((i, init) => fetch(i, init)))
 
@@ -144,7 +145,7 @@ describe('messages des sites', () => {
   it('même tag = remplacé, et la liste est bornée', () => {
     expect(addMessage([msg(1, 'a')], msg(2, 'a')).map((m) => m.key)).toEqual([2])
     let list: SiteMessage[] = []
-    for (let i = 0; i < MESSAGES_MAX + 5; i++) list = addMessage(list, msg(i))
+    for (let i = 0; i < MESSAGES_MAX + 5; i++) list = addMessage(list, { ...msg(i), tabId: `x-${i}` })
     expect(list).toHaveLength(MESSAGES_MAX)
   })
   it('coupés avec les notifications, ou pour la cloche seule', () => {
@@ -152,17 +153,20 @@ describe('messages des sites', () => {
     expect(messagesOn({ notify: false })).toBe(false)
     expect(messagesOn({ bellMessages: false })).toBe(false)
   })
-  it('retrouve le site d’un service worker par son adresse et sa connexion', () => {
+  it('retrouve le site d’un service worker par son origine entière et sa connexion', () => {
     const tabs = [
       { url: 'https://mail.example.com/', s: 'p' },
-      { url: 'https://chat.example.com/', s: 'p' },
-      { url: 'https://www.other.net/', s: 'p' },
+      { url: 'http://localhost:3000/', s: 'p' },
+      { url: 'http://localhost:4000/', s: 'p' },
+      { url: 'https://www.other.net/x', s: 'p' },
+      { url: 'https://a.github.io/', s: 'p' },
     ]
     const find = (origin: string, partition = 'p') => siteOfWorker(tabs, origin, partition, (t) => t.s)?.url
-    expect(find('https://chat.example.com')).toBe(tabs[1].url)
-    expect(find('https://other.net')).toBe(tabs[2].url)
-    expect(find('https://example.com')).toBeUndefined()
-    expect(find('https://chat.example.com', 'autre')).toBeUndefined()
+    expect(find('http://localhost:4000')).toBe(tabs[2].url)
+    expect(find('https://other.net')).toBe(tabs[3].url)
+    expect(find('https://b.github.io')).toBeUndefined()
+    expect(find('https://chat.example.com')).toBeUndefined()
+    expect(find('https://mail.example.com', 'autre')).toBeUndefined()
   })
   it('la copie ne change pas la notification du site, et ne dit rien sans permission', async () => {
     const src = readFileSync(new URL('../desktop/site-notif-preload.js', import.meta.url), 'utf8')
@@ -191,5 +195,99 @@ describe('messages des sites', () => {
     Native.permission = 'denied'
     new self.Notification('muette')
     expect(seen).toHaveLength(2)
+  })
+})
+
+describe('après la vérification', () => {
+  const PULLS = [
+    { number: 1, title: 'la mienne', html_url: 'https://github.com/acme/app/pull/1', user: { login: 'alice' }, head: { ref: 'f', sha: 's1' } },
+    { number: 2, title: 'à relire', html_url: 'https://github.com/acme/app/pull/2', user: { login: 'bob' }, head: { ref: 'g', sha: 's2' }, requested_reviewers: [{ login: 'alice' }] },
+  ]
+  function fake() {
+    const gh = { status: 200, ci: 'failure' }
+    setFetch(async (input) => {
+      const url = String(input)
+      if (gh.status !== 200) return new Response('{}', { status: gh.status })
+      const json = (v: unknown) => new Response(JSON.stringify(v), { status: 200 })
+      if (url.includes('/pulls?state=open')) return json(PULLS)
+      if (url.includes('/check-runs')) return json({ check_runs: [{ status: 'completed', conclusion: gh.ci, html_url: 'run/1' }] })
+      return json([])
+    })
+    const acc = new GitHubAccount()
+    acc.configure({ me: 'alice', users: ['alice', 'bob'], repos: ['acme/app'] })
+    acc.applyToken('jeton-factice', 'ui')
+    return { gh, acc, read: () => acc.rebuild('jeton-factice', ['prs']) }
+  }
+
+  it('mes PRs restent suivies quand un collègue est affiché', async () => {
+    events.reset()
+    const { gh, acc, read } = fake()
+    gh.ci = 'success'
+    acc.setUser('bob')
+    await read()
+    expect(acc.todo().map((t) => t.kind)).toEqual(['gh-review'])
+    gh.ci = 'failure'
+    await read()
+    expect(acc.todo().map((t) => t.kind)).toEqual(['gh-review', 'pr-fail'])
+  })
+
+  it('jeton refusé : le dernier état reste, dit pourquoi, et rien n’est réannoncé ensuite', async () => {
+    events.reset()
+    events.clear()
+    const { gh, acc, read } = fake()
+    await read()
+    await read()
+    const seq = events.payload().seq
+    const before = acc.todo()
+    expect(before).toHaveLength(2)
+    gh.status = 401
+    await read()
+    expect(acc.todo()).toEqual(before)
+    expect(acc.todoError()).toContain('jeton expiré')
+    gh.status = 403
+    await read()
+    expect(acc.todo()).toEqual(before)
+    gh.status = 200
+    await read()
+    expect(acc.todoError()).toBeNull()
+    expect(events.payload().seq).toBe(seq)
+  })
+
+  it('illisible dès le démarrage : la première lecture réussie n’annonce rien', async () => {
+    events.reset()
+    events.clear()
+    const { gh, read } = fake()
+    const seq = events.payload().seq
+    gh.status = 403
+    await read()
+    gh.status = 200
+    await read()
+    expect(events.payload().seq).toBe(seq)
+  })
+
+  it('une revue rendue ou un rapport publié ne redescendent pas dans l’activité', () => {
+    const list = [ev('gh-review', PR, 2), ev('bc-report', 'https://github.com/acme/app/issues/4', 1, 'basecamp')]
+    expect(activityOf(list, [])).toEqual([])
+  })
+  it('les commentaires d’une PR font une ligne ; le même vu deux fois ne compte qu’une', () => {
+    const list = [ev('gh-comment', `${PR}#c2`, 3), ev('gh-comment', `${PR}#c2`, 2), ev('gh-mention', `${PR}#c1`, 1)]
+    const groups = groupEvents(latestPerPr(list))
+    expect(groups).toHaveLength(1)
+    expect(groups[0].items).toHaveLength(2)
+  })
+  it('commentaires discrets par défaut, mentions notifiées', () => {
+    expect(levelOf(undefined, 'gh-comment')).toBe('quiet')
+    expect(levelOf(undefined, 'gh-mention')).toBe('notify')
+    expect(cleanPrefs({ comment: 'notify', mention: 'notify' })).toEqual({ comment: 'notify' })
+  })
+  it('un site bavard est plafonné sans chasser les autres', () => {
+    let list: SiteMessage[] = [{ key: 0, tabId: 'x-b', title: 't', body: '', tag: '', ts: 0 }]
+    for (let i = 1; i <= 20; i++) list = addMessage(list, { key: i, tabId: 'x-a', title: 't', body: '', tag: '', ts: i })
+    expect(list).toHaveLength(MESSAGES_PER_SITE + 1)
+  })
+  it('une ligne ignorée revient quand son état change', () => {
+    const ig = withIgnored({}, { id: 'pr-fail:u', state: 'sha1' })
+    expect(isIgnored({ id: 'pr-fail:u', state: 'sha1' }, ig)).toBe(true)
+    expect(isIgnored({ id: 'pr-fail:u', state: 'sha2' }, ig)).toBe(false)
   })
 })

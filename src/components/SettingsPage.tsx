@@ -1143,7 +1143,7 @@ export default function SettingsPage({ config, onSave, onReload, saving, changel
           <Block
             icon="📨"
             title="Messages des sites"
-            hint="Les notifications de tes sites, recopiées dans la cloche. Gardées en mémoire seulement : jamais écrites sur le disque ni envoyées ailleurs. Appliqué à « Enregistrer »."
+            hint="Les notifications de tes sites, recopiées dans la cloche. homedash les garde en mémoire seulement : il ne les écrit nulle part et ne les envoie nulle part. Appliqué à « Enregistrer »."
           >
             <SetSiteMessages tabs={draft.tabs ?? []} onChange={(tabs) => setDraft({ ...draft, tabs })} />
           </Block>

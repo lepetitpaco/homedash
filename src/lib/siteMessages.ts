@@ -3,9 +3,11 @@
  * **En mémoire seulement** : ni stockage du navigateur, ni config, ni journal ; recharger homedash les oublie.
  */
 import type { CustomTab } from '../types'
-import { hostOf } from './customTabs'
+import { srcOf } from './customTabs'
 
 export const MESSAGES_MAX = 30
+/** Un site bavard ne chasse pas les autres. */
+export const MESSAGES_PER_SITE = 5
 
 export type SiteNotification = {
   /** Webview d'origine ; absent pour un service worker (`origin` et `partition` disent alors d'où il vient). */
@@ -22,25 +24,28 @@ export type SiteMessage = { key: number; tabId: string; title: string; body: str
 /** Les messages d'un site s'affichent-ils ? Coupé avec ses notifications, ou pour la cloche seulement. */
 export const messagesOn = (t: Pick<CustomTab, 'notify' | 'bellMessages'>): boolean => t.notify !== false && t.bellMessages !== false
 
-const bare = (url: string) => hostOf(url).replace(/^www\./, '')
-const domain = (host: string) => host.split('.').slice(-2).join('.')
+const originOf = (url: string) => {
+  try {
+    return new URL(srcOf(url)).origin
+  } catch {
+    return ''
+  }
+}
+const noWww = (origin: string) => origin.replace('://www.', '://')
 
 /**
- * Le site d'un service worker : même connexion, même hôte ; à défaut le seul site du même domaine.
- * Deux sites à la même adresse sur la même connexion : le premier.
+ * Le site d'un service worker : même connexion, même origine (schéma, hôte, port), au `www.` près. Jamais un voisin de
+ * domaine (`a.github.io` n'est pas `b.github.io`). Deux sites de même origine : le premier.
  */
 export function siteOfWorker<T extends Pick<CustomTab, 'url'>>(tabs: T[], origin: string, partition: string, partitionFor: (t: T) => string): T | undefined {
-  const host = bare(origin)
-  if (!host) return undefined
+  if (!origin) return undefined
   const mine = tabs.filter((t) => partitionFor(t) === partition)
-  const exact = mine.find((t) => bare(t.url) === host)
-  if (exact) return exact
-  const near = mine.filter((t) => domain(bare(t.url)) === domain(host))
-  return near.length === 1 ? near[0] : undefined
+  return mine.find((t) => originOf(t.url) === origin) ?? mine.find((t) => noWww(originOf(t.url)) === noWww(origin))
 }
 
 /** Plus récent d'abord ; même site et même `tag` = remplacé, comme la notification du système. */
 export function addMessage(list: SiteMessage[], next: SiteMessage): SiteMessage[] {
   const rest = next.tag ? list.filter((m) => m.tabId !== next.tabId || m.tag !== next.tag) : list
-  return [next, ...rest].slice(0, MESSAGES_MAX)
+  let same = 0
+  return [next, ...rest].filter((m) => m.tabId !== next.tabId || ++same <= MESSAGES_PER_SITE).slice(0, MESSAGES_MAX)
 }
