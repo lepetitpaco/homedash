@@ -20,6 +20,7 @@ const path = require('node:path')
 const server = require('./server')
 const { afterStart, runUpdate } = require('./updater')
 const adapters = require('./site-adapters')
+const { cookieDetails, keepSessions } = require('./session-keep')
 
 // Profil à part (tests, seconde instance) : HOMEDASH_PROFILE=/un/dossier. Sans
 // lui, ~/Library/Application Support/homedash (Mac), %APPDATA%\homedash (Windows).
@@ -455,6 +456,8 @@ function createWindow() {
   )
   win.on('resize', remember)
   win.on('move', remember)
+  // Windows : fermeture de session ou extinction, sans `before-quit`.
+  win.on('session-end', () => void keepTabSessions())
 
   // Mac et Windows : fermer la fenêtre la cache, l'appli continue (pastilles,
   // cloche, sondages). Seul « Quitter » l'arrête (Dock, ou icône près de l'horloge).
@@ -1292,19 +1295,7 @@ ipcMain.handle('homedash:cookies-import', async (e, jar) => {
     const s = session.fromPartition(p)
     for (const c of list) {
       try {
-        const host = String(c.domain || '').replace(/^\./, '')
-        await s.cookies.set({
-          url: `${c.secure ? 'https' : 'http'}://${host}${c.path || '/'}`,
-          name: c.name,
-          value: c.value,
-          // Cookie d'hôte : pas de domaine, sinon il deviendrait valable pour les sous-domaines.
-          ...(c.hostOnly ? {} : { domain: c.domain }),
-          path: c.path,
-          secure: !!c.secure,
-          httpOnly: !!c.httpOnly,
-          ...(c.expirationDate ? { expirationDate: c.expirationDate } : {}),
-          ...(c.sameSite && c.sameSite !== 'unspecified' ? { sameSite: c.sameSite } : {}),
-        })
+        await s.cookies.set(cookieDetails(c))
         ok++
       } catch {
         failed++
@@ -1578,6 +1569,9 @@ async function unloadGuests(ms = 1500) {
   ])
 }
 
+/** Sites ouverts depuis le lancement : leurs connexions gardées pour la prochaine fois (session-keep.js). */
+const keepTabSessions = () => keepSessions([...ready].map((p) => session.fromPartition(p)))
+
 /** Recharger homedash (⌘R, après une mise à jour) : les sites fermés proprement d'abord. */
 async function reloadHome() {
   await unloadGuests()
@@ -1611,7 +1605,8 @@ if (!app.requestSingleInstanceLock()) {
     if (unloaded) return
     e.preventDefault()
     postPerf({ kind: 'event', event: 'quit' })
-    void unloadGuests().finally(() => {
+    // Après les sites : leur `unload` peut encore écrire un cookie ou un jeton.
+    void unloadGuests().then(keepTabSessions).finally(() => {
       unloaded = true
       server.stop() // le serveur suit l'appli : quitter l'arrête
       app.quit()
