@@ -68,6 +68,23 @@ describe('serveur de homedash', () => {
     expect(r.isFileUrl('http://localhost:7777/api/config', 'http://localhost:7777')).toBe(false)
     expect(r.isFileUrl('https://example.com/api/file', 'http://localhost:7777')).toBe(false)
   })
+  it('laisse un fichier s’afficher, pas un script le lire', () => {
+    const home = 'http://localhost:7777'
+    const see = (o: object, file = '~/a.png') => r.isFileView({ url: `${home}/api/file?path=${file}`, method: 'GET', ...o }, home)
+    for (const resourceType of ['mainFrame', 'subFrame', 'media', 'object']) expect(see({ resourceType })).toBe(true)
+    for (const resourceType of ['xhr', 'script', 'image', 'stylesheet', 'ping']) expect(see({ resourceType })).toBe(false)
+    // Sans type (protocol.handle) : une navigation, ou le lecteur d'une vidéo.
+    expect(see({ accept: 'text/html,application/xhtml+xml,*/*;q=0.8' })).toBe(true)
+    expect(see({ accept: '*/*' }, '~/film.mp4')).toBe(true)
+    for (const accept of ['image/avif,image/webp,*/*;q=0.8', '*/*', 'text/css,*/*;q=0.1', '']) expect(see({ accept })).toBe(false)
+    for (const o of [{ method: 'POST', resourceType: 'mainFrame' }, { url: `${home}/api/config`, resourceType: 'mainFrame' }]) expect(see(o)).toBe(false)
+  })
+  it('refuse toutes les écritures de la boucle locale', () => {
+    for (const host of ['homedash-dev.localhost', 'x.y.localhost.', '127.0.0.2', '127.1', '0x7f.0.0.1', '0.0.0.0', '[::]', '[::ffff:127.0.0.1]', '[::ffff:127.9.9.9]', 'host.docker.internal'])
+      expect([host, r.isHomedashServer(`http://${host}:24000/api/config`, [24000])]).toEqual([host, true])
+    for (const host of ['notlocalhost', '128.0.0.1', '127.example.com', '[::ffff:10.0.0.1]']) expect(r.isHomedashServer(`http://${host}:24000/`, [24000])).toBe(false)
+    expect(r.isHomedashServer('http://mon-nom:24000/', [24000], 'mon-nom, autre')).toBe(true)
+  })
   it('interdit aux sites les adresses locales du serveur, et elles seules', () => {
     for (const url of ['http://localhost:24000/api/config', 'http://127.0.0.1:24000/', 'http://[::1]:7777/x', 'ws://localhost.:24000/', 'http://2130706433:7777/'])
       expect(r.isHomedashServer(url, [7777, 24000])).toBe(true)

@@ -22,7 +22,7 @@ const { afterStart, runUpdate } = require('./updater')
 const { cpuMeter, processKind } = require('./cpumeter')
 const adapters = require('./site-adapters')
 const createExtensions = require('./extensions')
-const { isFileUrl, isHomedashServer } = require('./extension-rules')
+const { isFileUrl, isFileView, isHomedashServer } = require('./extension-rules')
 const siteNotif = require('./site-notif')
 const { cookieDetails, keeper } = require('./session-keep')
 
@@ -510,6 +510,7 @@ function createWindow() {
   // Une <webview> ne s'attache qu'à nos conditions : jamais de Node, jamais de
   // preload, toujours la session partagée, et seulement une page web ou un
   // fichier servi par homedash.
+  let firstSrc = null
   wc.on('will-attach-webview', (e, prefs, params) => {
     // Seul preload admis : le nôtre (boutons précédent / suivant de la souris),
     // en monde isolé, sans rien exposer au site.
@@ -525,6 +526,8 @@ function createWindow() {
       setupFilesSession()
     } else {
       params.partition = OWN_PARTITION.test(params.partition || '') ? params.partition : PARTITION
+      // Premier site d'une session : ses extensions se chargent pendant qu'il navigue (voir did-attach-webview).
+      if (!ready.has(params.partition)) firstSrc = { partition: params.partition, src: params.src }
       setupTabsSession(params.partition)
     }
     // C'est `prefs` qu'Electron lit pour créer la webview : changer `params` seul ne change rien.
@@ -577,6 +580,15 @@ function createWindow() {
     watchSiteSwitch(guest)
     watchFocusKey(guest)
     extensions.addGuest(guest)
+    // Une extension à `webRequest` ou `declarativeNetRequest` chargée pendant la toute première navigation d'une
+    // session la fige (page vide, chargement sans fin, constaté) : une fois les extensions là, on la relance.
+    const first = firstSrc && guest.session === session.fromPartition(firstSrc.partition) ? firstSrc : null
+    if (first) {
+      firstSrc = null
+      void extensions.prepare(first.partition).then(() => {
+        if (!guest.isDestroyed() && !guest.getURL()) void guest.loadURL(first.src).catch(() => undefined)
+      })
+    }
     guest.on('dom-ready', () => sendSplitConfig(guest))
     guest.once('destroyed', () => guests.delete(guest.id))
     // Un site se met à émettre du son, ou s'arrête : 🔊 sur son onglet.
@@ -639,24 +651,29 @@ function setupFilesSession() {
   if (filesReady) return
   filesReady = true
   const s = session.fromPartition(FILES_PARTITION)
-  if (!DEV) server.serve(s, 'files')
+  if (!DEV) server.serve(s, true)
+  // Une page HTML locale affiche, elle ne lit pas : de homedash, ses scripts n'obtiennent rien.
+  s.webRequest.onBeforeRequest((details, done) => done({ cancel: isServer(details.url) && !isFileView(details, HOME) }))
   const allowed = new Set(['clipboard-sanitized-write', 'fullscreen'])
   s.setPermissionRequestHandler((_wc, permission, done) => done(allowed.has(permission)))
   s.setPermissionCheckHandler((_wc, permission) => allowed.has(permission))
 }
 
-/** Les ports où le serveur de homedash peut répondre sur le réseau : accès navigateur, Docker de dev. */
-const SERVER_PORTS = [...new Set(['7777', process.env.HOMEDASH_BROWSER_PORT, DEV && (new URL(DEV).port || (DEV.startsWith('https') ? '443' : '80'))].filter(Boolean))]
+/**
+ * Les ports où le serveur de homedash peut répondre sur le réseau : accès navigateur (7777), Docker de dev (24000,
+ * refusé même dans l'appli ordinaire : il tourne à côté d'elle).
+ */
+const SERVER_PORTS = [...new Set(['7777', '24000', process.env.HOMEDASH_BROWSER_PORT, DEV && (new URL(DEV).port || (DEV.startsWith('https') ? '443' : '80'))].filter(Boolean))]
+const isServer = (url) => isHomedashServer(url, SERVER_PORTS, process.env.HOMEDASH_HOSTS)
 
 /** UA et permissions d'une session d'onglets, une fois par session. */
 function setupTabsSession(partition) {
   if (ready.has(partition)) return
   ready.add(partition)
   const s = session.fromPartition(partition)
-  // Ni un site ni une extension n'atteint homedash (API, fichiers du disque) : ni par son adresse interne,
-  // ni par le réseau (accès navigateur, Docker de dev).
-  if (!DEV) server.serve(s, 'nothing')
-  s.webRequest.onBeforeRequest((details, done) => done({ cancel: isHomedashServer(details.url, SERVER_PORTS, process.env.HOMEDASH_HOSTS) }))
+  // Ni un site ni une extension n'atteint homedash (API, fichiers du disque), redirections comprises. Surtout pas
+  // de `protocol.handle` ici : ce qu'il relaie échappe à `webRequest` et au CORS.
+  s.webRequest.onBeforeRequest((details, done) => done({ cancel: isServer(details.url) }))
   // UA honnête par défaut ; celui de Chrome pour les requêtes vers Google
   // (pages, cadres, redirections) — et pour leur navigator.userAgent, plus bas.
   const honest = s.getUserAgent()

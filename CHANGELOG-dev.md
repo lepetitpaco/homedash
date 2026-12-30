@@ -58,3 +58,12 @@ l'appli et ne déclenche aucune version. Règles : `CLAUDE.md`, « À chaque liv
 ## paco/feature/menu-extensions (#203)
 
 - Bouton 🧩 dans la barre du haut : ouvrir et régler chaque extension, les gérer, aller au Store.
+
+## paco/fix/extensions-securite-2
+
+- Sécurité (#203) : un site ne contourne plus le refus par une redirection (accès navigateur) et ne lit plus les
+  services locaux sans leur accord ; toute la boucle locale est refusée ; une page HTML de Mes sites n'en lit plus
+  d'autres. Dans ces fichiers locaux, les adresses `http://` extérieures et les images appelées par `?path=` ne
+  chargent plus.
+- Extensions : la page ouverte par une extension (accueil de Ghostery) ne reste plus figée, ne revient plus à chaque
+  démarrage et ne reste plus devant homedash ; le premier site d'un compte ne reste plus bloqué au chargement.
