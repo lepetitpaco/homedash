@@ -67,8 +67,8 @@ même sans aucun site : son **＋** ajoute le premier.
   Le dossier se glisse où tu veux. Ceux qui sont éteints restent visibles en plus fade, sans clic. Tu choisis lesquels ; homedash lit la liste et ne change rien.
 - **Extensions de navigateur** (appli de bureau) : *Réglages → Mes sites → Extensions*. *＋ Ouvrir le Chrome Web Store*
   puis *Add to homedash* sur la page d'une extension, ou colle son lien et *Installer*. Rien n'est ajouté par défaut, et
-  homedash demande confirmation : une extension peut lire et modifier tout ce qu'affichent tes sites, tous comptes
-  compris. N'ajoute que celles que tu connais.
+  homedash demande confirmation : une extension agit sur tes sites comme toi, tous comptes compris (elle lit ce qu'ils
+  affichent, ce que tu y tapes et leurs connexions, et peut l'envoyer sur internet). N'ajoute que celles que tu connais.
   - Elle tourne dans tous tes sites, sur cette machine seulement ; *↻ Recharger les sites ouverts* l'applique tout de suite.
     Elle reste après redémarrage, se met à jour seule (ou *Chercher des mises à jour*) ; *Retirer* l'enlève.
   - Quand un site est affiché, son **icône** est en haut (un clic ouvre sa fenêtre), et ses entrées sont dans le **clic
@@ -77,6 +77,7 @@ même sans aucun site : son **＋** ajoute le premier.
   - **Ce qui ne marche pas, ou pas comme dans Chrome** :
     - les bloqueurs et autres extensions qui filtrent le trafic avec `chrome.webRequest` ne voient rien passer
       (`declarativeNetRequest` n'a pas été essayé) ;
+    - les raccourcis clavier des extensions (`chrome.commands`) ne marchent pas ;
     - `storage.sync` échoue dans un script injecté dans la page, et rien ne se synchronise avec ton compte Chrome ;
     - une extension ne crée pas d'onglet : un lien qu'elle ouvre après ton clic part dans ton navigateur, et ses pages
       à elle s'ouvrent dans une fenêtre ;
