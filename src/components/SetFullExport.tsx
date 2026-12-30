@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react'
-import { fullExport, fullImport, fullPreview, type FullSummary } from '../lib/admin'
+import { fullExport, fullImport, importPreview, restoreFile } from '../lib/admin'
 import { desktop, partitionOf } from '../lib/desktop'
 import { shown } from '../lib/errors'
+import { fileKind, previewSections, type ImportSummary } from '../lib/importPreview'
 import { confirmDialog } from './ConfirmHost'
 
 const MIN = 8
@@ -18,20 +19,27 @@ async function partitions(): Promise<string[]> {
   }
 }
 
+type Picked = { name: string; text: string; kind: 'simple' | 'full' }
+
 /**
- * Export complet (#61) : pour passer d'une machine à l'autre. Contrairement à
- * l'export simple, il emporte les jetons et les connexions des sites, donc il
- * n'existe que chiffré par un mot de passe. L'import montre d'abord ce que
- * contient le fichier ; rien n'est écrit avant « Importer ».
+ * Changer de machine (#61, #201) : l'export complet (jetons et cookies des sites, donc seulement chiffré par un mot de
+ * passe) et le seul bouton d'import, qui reconnaît l'export `.homedash` comme la sauvegarde `.json`. L'aperçu liste ce
+ * qui sera repris, remplacé, à reconnecter ; rien n'est écrit avant la confirmation.
  */
 export default function SetFullExport() {
   const [pass, setPass] = useState('')
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
-  const [file, setFile] = useState<{ name: string; text: string } | null>(null)
+  const [file, setFile] = useState<Picked | null>(null)
   const [inPass, setInPass] = useState('')
-  const [summary, setSummary] = useState<FullSummary | null>(null)
+  const [summary, setSummary] = useState<ImportSummary | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+
+  const forget = () => {
+    setFile(null)
+    setSummary(null)
+    setInPass('')
+  }
 
   const doExport = async () => {
     setBusy(true)
@@ -43,9 +51,9 @@ export default function SetFullExport() {
       a.href = URL.createObjectURL(blob)
       a.download = `homedash-${new Date().toISOString().slice(0, 10)}.homedash`
       a.click()
-      window.setTimeout(() => URL.revokeObjectURL(a.href), 5000)
+      URL.revokeObjectURL(a.href)
+      setMsg({ ok: true, text: 'export complet téléchargé : garde le mot de passe, il ne se retrouve pas' })
       setPass('')
-      setMsg({ ok: true, text: hasCookies ? 'export complet téléchargé (connexions des sites comprises)' : "export complet téléchargé (sans les connexions des sites : seule l'appli de bureau les a)" })
     } catch (e) {
       setMsg({ ok: false, text: shown('export complet', e) })
     } finally {
@@ -53,59 +61,91 @@ export default function SetFullExport() {
     }
   }
 
-  const preview = async () => {
-    if (!file) return
+  const preview = async (picked: Picked, password?: string) => {
     setBusy(true)
     setMsg(null)
     try {
-      setSummary(await fullPreview(file.text, inPass))
+      setSummary(await importPreview(picked.text, password))
     } catch (e) {
       setSummary(null)
-      setMsg({ ok: false, text: shown('import complet', e) })
+      setMsg({ ok: false, text: shown('aperçu', e) })
     } finally {
       setBusy(false)
     }
   }
 
+  const choose = async (f: File) => {
+    forget()
+    setMsg(null)
+    const text = await f.text()
+    const kind = fileKind(text)
+    if (!kind) return setMsg({ ok: false, text: "Ce fichier n'est ni une sauvegarde ni un export homedash." })
+    const picked: Picked = { name: f.name, text, kind }
+    setFile(picked)
+    if (kind === 'simple') void preview(picked)
+  }
+
   const doImport = async () => {
     if (!file || !summary) return
+    const full = file.kind === 'full'
     const ok = await confirmDialog({
-      title: 'Importer cet export complet ?',
+      title: full ? 'Importer cet export complet ?' : `Restaurer « ${file.name} » ?`,
       body: [
-        'Liens, infos, réglages, notes, compteurs et comptes connectés (GitHub, Basecamp) sont remplacés par ceux du fichier.',
-        "L'état actuel est sauvegardé juste avant (Sauvegardes), et les jetons actuels sont gardés à part : tu peux revenir en arrière.",
-        summary.cookies && hasCookies ? 'Connexions des sites : certains (Google, Microsoft…) redemanderont quand même la connexion sur cette machine.' : '',
-      ].filter(Boolean),
-      confirmLabel: 'Importer',
+        full
+          ? 'Liens, infos, réglages, notes, compteurs et comptes connectés (GitHub, Basecamp, Trello) sont remplacés par ceux du fichier.'
+          : 'Liens, infos, réglages, notes et compteurs sont remplacés par ceux du fichier.',
+        full
+          ? "L'état actuel est sauvegardé juste avant (Sauvegardes), et les jetons actuels sont gardés à part : tu peux revenir en arrière."
+          : "L'état actuel est sauvegardé juste avant : rien n'est perdu.",
+      ],
+      confirmLabel: full ? 'Importer' : 'Restaurer',
     })
     if (!ok) return
     setBusy(true)
     try {
-      const done = await fullImport(file.text, inPass, { settings: true, secrets: true, cookies: hasCookies })
       let extra = ''
-      if (hasCookies && Object.keys(done.cookies || {}).length) {
-        const r = await desktop?.importCookies?.(done.cookies)
-        if (r) extra = ` · ${r.ok} connexion(s) de sites reprise(s)${r.failed ? `, ${r.failed} refusée(s)` : ''}`
+      if (full) {
+        const done = await fullImport(file.text, inPass, { settings: true, secrets: true, cookies: hasCookies })
+        if (hasCookies && Object.keys(done.cookies || {}).length) {
+          const r = await desktop?.importCookies?.(done.cookies)
+          if (r) extra = ` · ${r.ok} cookie(s) de sites repris${r.failed ? `, ${r.failed} refusé(s)` : ''}`
+        }
+      } else {
+        await restoreFile(JSON.parse(file.text))
       }
       setMsg({ ok: true, text: `importé${extra} — rechargement…` })
       window.setTimeout(() => window.location.reload(), 1200)
     } catch (e) {
-      setMsg({ ok: false, text: shown('import complet', e) })
+      setMsg({ ok: false, text: shown('import', e) })
     } finally {
       setBusy(false)
     }
   }
 
   return (
-    <>
+    <section className="set-block set-transfer">
+      <header>
+        <span className="set-block-icon" aria-hidden="true">
+          🔐
+        </span>
+        <div>
+          <h3>Changer de machine</h3>
+          <p>
+            L'export complet met tout homedash dans un fichier chiffré par un mot de passe : réglages, jetons
+            {hasCookies ? ' et cookies des sites' : " (les connexions des sites ne partent que depuis l'appli de bureau)"}. Garde-le pour
+            toi : avec le mot de passe, il ouvre tes comptes.
+          </p>
+        </div>
+      </header>
       <p className="set-hint">
-        Pour passer d'une machine à l'autre : tout homedash, <strong>jetons et connexions des sites compris</strong>, dans un
-        fichier chiffré par un mot de passe. Garde-le pour toi : avec le mot de passe, il ouvre tes comptes.
+        Les sites qui gardent leur connexion ailleurs que dans les cookies (Discord, WhatsApp, Telegram…) ne la transmettent pas : il
+        faudra les reconnecter sur l'autre machine.
       </p>
       <div className="set-add">
         <input
           type="password"
-          placeholder={`mot de passe (${MIN} caractères au moins)`}
+          placeholder={`Mot de passe (${MIN} caractères au moins)`}
+          aria-label="Mot de passe de l'export à créer"
           value={pass}
           onChange={(e) => setPass(e.target.value)}
           autoComplete="new-password"
@@ -114,61 +154,79 @@ export default function SetFullExport() {
           data-lpignore="true"
         />
         <button onClick={() => void doExport()} disabled={busy || pass.length < MIN}>
-          🔐 export complet
+          🔐 Export complet
         </button>
+      </div>
+      <div className="set-add">
         <button onClick={() => fileRef.current?.click()} disabled={busy}>
-          ⬆ importer un export complet…
+          ⬆ Importer un fichier…
         </button>
+        <span className="set-hint">Export complet (.homedash) ou sauvegarde (.json)</span>
         <input
           ref={fileRef}
           type="file"
-          accept=".homedash"
+          accept=".homedash,.json,application/json"
           hidden
           onChange={(e) => {
             const f = e.target.files?.[0]
             e.target.value = ''
-            if (!f) return
-            setSummary(null)
-            void f.text().then((text) => setFile({ name: f.name, text }))
+            if (f) void choose(f)
           }}
         />
       </div>
       {file ? (
         <div className="set-add">
           <span className="set-hint">{file.name}</span>
-          <input
-            type="password"
-            placeholder="mot de passe de l'export"
-            value={inPass}
-            onChange={(e) => setInPass(e.target.value)}
-            autoComplete="off"
-            data-1p-ignore
-            data-bwignore
-            data-lpignore="true"
-          />
-          <button onClick={() => void preview()} disabled={busy || !inPass}>
-            aperçu
-          </button>
-          <button onClick={() => (setFile(null), setSummary(null), setInPass(''))} disabled={busy}>
-            annuler
+          {file.kind === 'full' ? (
+            <>
+              <input
+                type="password"
+                placeholder="Mot de passe de l'export"
+                aria-label="Mot de passe de l'export à importer"
+                value={inPass}
+                onChange={(e) => setInPass(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' && inPass) void preview(file, inPass)
+                }}
+                autoComplete="off"
+                data-1p-ignore
+                data-bwignore
+                data-lpignore="true"
+              />
+              <button onClick={() => void preview(file, inPass)} disabled={busy || !inPass}>
+                Aperçu
+              </button>
+            </>
+          ) : null}
+          <button onClick={forget} disabled={busy}>
+            Annuler
           </button>
         </div>
       ) : null}
       {summary ? (
-        <div className="set-hint">
-          <p>
-            Export du {when(summary.created)} (homedash {summary.version}) : « {summary.title} », {summary.links} lien(s), {summary.tabs}{' '}
-            site(s), {summary.notes} note(s), {summary.github_accounts} compte(s) GitHub ({summary.github_tokens} connecté(s))
-            {summary.basecamp ? ', Basecamp connecté' : ''}, connexions de {summary.cookie_sites} site(s).
+        <div className="set-preview">
+          <p className="set-hint">
+            Fichier du {when(summary.created)}
+            {summary.version ? ` (homedash ${summary.version})` : ''}
           </p>
-          {summary.cookies && !hasCookies ? <p>Les connexions des sites ne se reprennent que dans l'appli de bureau.</p> : null}
-          {summary.cookies && hasCookies ? <p>⚠ Certains sites redemanderont la connexion sur cette machine (Google, Microsoft…).</p> : null}
-          <button onClick={() => void doImport()} disabled={busy}>
-            importer
-          </button>
+          {previewSections(summary, hasCookies).map((s) => (
+            <div key={s.title}>
+              <h4>{s.title}</h4>
+              <ul>
+                {s.items.map((item) => (
+                  <li key={item}>{item}</li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          <div className="set-add">
+            <button onClick={() => void doImport()} disabled={busy}>
+              Importer
+            </button>
+          </div>
         </div>
       ) : null}
       {msg ? <p className={`set-hint ${msg.ok ? 'set-ok' : 'set-bad'}`}>{msg.ok ? '✓' : '✗'} {msg.text}</p> : null}
-    </>
+    </section>
   )
 }

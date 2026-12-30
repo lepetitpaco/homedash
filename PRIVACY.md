@@ -12,13 +12,13 @@ Dans le profil de l'appli : `~/Library/Application Support/homedash` (Mac), `%AP
 | --- | --- |
 | Liens, notes, réglages, compteurs d'ouverture, historique de la cloche, stats Basecamp (effacées à la déconnexion) | `data/` |
 | Jetons GitHub, Basecamp (et Trello) | `data/secrets.json`, lisible par toi seul ; jamais envoyés à la page ni mis dans une sauvegarde simple |
-| Connexions de tes sites (cookies de Gmail, Chat…) | le profil de l'appli, comme dans un navigateur |
+| Connexions de tes sites (cookies de Gmail, Chat…) | le profil de l'appli, comme dans un navigateur ; les cookies « de session » y sont gardés 90 jours au plus, pour survivre à un redémarrage |
 | Sauvegardes automatiques | `data/backups/` |
 | Dernières pages vues dans les vues Flux (une adresse par panneau, sans `#…` ni paramètre de jeton ou de code), pour reprendre où tu en étais ; *Repartir du début* les efface | `data/` et ses sauvegardes, jamais envoyées ailleurs |
 | Dossiers des extensions ajoutées (appli de bureau) | `desktop.json` du profil : les chemins de cette machine, jamais dans `data/` ni dans une sauvegarde |
 
-L'**export complet** (pour changer de machine) emporte tout, jetons compris, **chiffré** par le mot de
-passe que tu choisis. Désinstaller l'appli et supprimer ce dossier efface tout.
+L'**export complet** (pour changer de machine) emporte réglages, notes, jetons et cookies des sites,
+**chiffrés** par le mot de passe que tu choisis (pas le reste du stockage des sites). Désinstaller l'appli et supprimer ce dossier efface tout.
 
 ## Ce qui sort de ta machine
 
