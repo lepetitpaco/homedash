@@ -2772,7 +2772,17 @@ export default function App() {
       {focus ? <div className="topbar-hot" aria-hidden="true" /> : null}
       <TopBar
         site={view.startsWith('x:')}
-        extensions={view.startsWith('x:') && !split ? <ExtensionBar view={view} guests={guestTab} /> : null}
+        extensions={
+          <ExtensionBar
+            view={view.startsWith('x:') && !split ? view : null}
+            guests={guestTab}
+            onManage={() => {
+              search.setQuery('')
+              showSettingsSection('set-tabs:extensions')
+              selectTab('settings')
+            }}
+          />
+        }
         focus={view.startsWith('x:') || !!split ? { on: focus, toggle: toggleFocus } : undefined}
         unread={(() => {
           // Barres masquées : les compteurs des sites ne se voient plus nulle part (issue #130).
